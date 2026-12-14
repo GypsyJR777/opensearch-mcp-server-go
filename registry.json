@@ -1,0 +1,3605 @@
+{
+  "base": {
+    "opensearch_cluster_name": {
+      "description": "The name of the OpenSearch cluster",
+      "title": "Opensearch Cluster Name",
+      "type": "string"
+    },
+    "opensearch_url": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "OpenSearch endpoint URL.",
+      "title": "Opensearch Url"
+    },
+    "opensearch_username": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Username for basic authentication.",
+      "title": "Opensearch Username"
+    },
+    "opensearch_password": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Password for basic authentication.",
+      "title": "Opensearch Password"
+    },
+    "opensearch_no_auth": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "If true, connect without authentication.",
+      "title": "Opensearch No Auth"
+    },
+    "aws_region": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "AWS region for IAM/Serverless authentication.",
+      "title": "Aws Region"
+    },
+    "aws_iam_arn": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "IAM role ARN for role-based authentication.",
+      "title": "Aws Iam Arn"
+    },
+    "aws_profile": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "AWS profile name for authentication.",
+      "title": "Aws Profile"
+    },
+    "aws_opensearch_serverless": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "If true, use OpenSearch Serverless service.",
+      "title": "Aws Opensearch Serverless"
+    },
+    "opensearch_ssl_verify": {
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Set true to require SSL certificate verification. A false value is ignored, since only the operator may disable verification.",
+      "title": "Opensearch Ssl Verify"
+    },
+    "opensearch_timeout": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "description": "Connection timeout in seconds.",
+      "title": "Opensearch Timeout"
+    }
+  },
+  "categories": {
+    "core_tools": [
+      "ListIndexTool",
+      "IndexMappingTool",
+      "SearchIndexTool",
+      "GetShardsTool",
+      "ClusterHealthTool",
+      "CountTool",
+      "ExplainTool",
+      "MsearchTool",
+      "GenericOpenSearchApiTool"
+    ],
+    "memory": [
+      "SaveMemoryTool",
+      "SearchMemoryTool",
+      "DeleteMemoryTool"
+    ],
+    "search_relevance": [
+      "CreateSearchConfigurationTool",
+      "GetSearchConfigurationTool",
+      "DeleteSearchConfigurationTool",
+      "GetQuerySetTool",
+      "CreateQuerySetTool",
+      "SampleQuerySetTool",
+      "DeleteQuerySetTool",
+      "GetJudgmentListTool",
+      "CreateJudgmentListTool",
+      "CreateUBIJudgmentListTool",
+      "CreateLLMJudgmentListTool",
+      "DeleteJudgmentListTool",
+      "GetExperimentTool",
+      "CreateExperimentTool",
+      "DeleteExperimentTool",
+      "SearchQuerySetsTool",
+      "SearchSearchConfigurationsTool",
+      "SearchJudgmentsTool",
+      "SearchExperimentsTool"
+    ],
+    "agentic_memory": [
+      "CreateAgenticMemorySessionTool",
+      "AddAgenticMemoriesTool",
+      "GetAgenticMemoryTool",
+      "UpdateAgenticMemoryTool",
+      "DeleteAgenticMemoryByIDTool",
+      "DeleteAgenticMemoryByQueryTool",
+      "SearchAgenticMemoryTool"
+    ],
+    "observability": [
+      "PPLQueryTool"
+    ],
+    "skills": [
+      "DataDistributionTool",
+      "LogPatternAnalysisTool",
+      "MetricChangeAnalysisTool"
+    ],
+    "analytics": [
+      "PPLQueryTool",
+      "DataDistributionTool",
+      "LogPatternAnalysisTool",
+      "MetricChangeAnalysisTool"
+    ]
+  },
+  "serverless": [
+    "DataDistributionTool",
+    "GenericOpenSearchApiTool",
+    "GetIndexInfoTool",
+    "IndexMappingTool",
+    "ListClustersTool",
+    "ListIndexTool",
+    "LogPatternAnalysisTool",
+    "MetricChangeAnalysisTool",
+    "PPLQueryTool",
+    "SearchIndexTool"
+  ],
+  "dynamic": "This OpenSearch MCP server has no pre-configured endpoint. You must provide connection parameters on each tool call.\n\nEvery tool accepts these optional connection parameters:\n- opensearch_url (required): OpenSearch endpoint URL\n- opensearch_username / opensearch_password: For basic auth\n- opensearch_no_auth: Set true to skip authentication\n- aws_region: AWS region for IAM or Serverless auth\n- aws_iam_arn: IAM role ARN for role assumption\n- aws_profile: AWS profile name for credentials\n- aws_opensearch_serverless: Set true for OpenSearch Serverless\n- opensearch_ssl_verify: Set false to skip SSL verification\n- opensearch_timeout: Connection timeout in seconds\n\nProvide opensearch_url plus the appropriate auth parameters for your target cluster. Parameters not provided fall back to server environment variables (if any).",
+  "skills": "This server provides advanced analysis tools for anomaly investigation. These tools complement SearchIndexTool — use them together for best results:\n\n- DataDistributionTool: Discovers which categorical field values (service names, error codes, status values) shifted most between a baseline and an anomaly window. Note: this tool analyzes frequency distribution of field values, not latency or duration. For latency-based investigation, use SearchIndexTool with sort by duration.\n\n- MetricChangeAnalysisTool: Use for metric investigation. Compares percentile distributions of ALL numeric fields between a baseline and an anomaly window, returns top fields ranked by change score. Replaces manual field-by-field comparison. ALWAYS pass timeField: discover the time field and try the best to ensure it is correct. Omitting timeField, or passing a field absent from the index, causes a \"No data found\" error and leads to a wrong conclusion.\n\n- LogPatternAnalysisTool: Clusters raw log messages into patterns using ML, highlights which patterns are new or surging compared to a baseline period.\n\nImportant: Always cross-validate findings from these tools against SearchIndexTool results (e.g. traces sorted by duration, error logs) before drawing conclusions.",
+  "tools": [
+    {
+      "display_name": "DataDistributionTool",
+      "description": "Analyzes the frequency distribution of categorical field values (e.g. service names, error codes, status values) and identifies which values shifted most between a baseline and an anomaly window. Provide a baseline time range to get a ranked list of field-value changes sorted by divergence score; omit baseline for a single-window frequency snapshot. Works on any index with keyword/boolean/numeric fields. Note: this tool measures value frequency changes, NOT latency or duration. A service appearing more frequently in traces does not necessarily mean it is the root cause — always cross-check with latency data (e.g. SearchIndexTool sorted by duration).",
+      "input_schema": {
+        "description": "Arguments for the DataDistributionTool.",
+        "properties": {
+          "index": {
+            "description": "Target OpenSearch index name",
+            "title": "Index",
+            "type": "string"
+          },
+          "selectionTimeRangeStart": {
+            "description": "Start time for analysis period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Selectiontimerangestart",
+            "type": "string"
+          },
+          "selectionTimeRangeEnd": {
+            "description": "End time for analysis period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Selectiontimerangeend",
+            "type": "string"
+          },
+          "timeField": {
+            "description": "Date/time field for filtering(required)",
+            "title": "Timefield",
+            "type": "string"
+          },
+          "baselineTimeRangeStart": {
+            "default": "",
+            "description": "Start time for baseline period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Baselinetimerangestart",
+            "type": "string"
+          },
+          "baselineTimeRangeEnd": {
+            "default": "",
+            "description": "End time for baseline period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Baselinetimerangeend",
+            "type": "string"
+          },
+          "size": {
+            "default": 1000,
+            "description": "Maximum number of documents to analyze",
+            "title": "Size",
+            "type": "integer"
+          },
+          "queryType": {
+            "default": "dsl",
+            "description": "Query type: 'dsl' (default) or 'ppl'",
+            "title": "Querytype",
+            "type": "string"
+          },
+          "filter": {
+            "default": "",
+            "description": "Optional DSL filter clauses as JSON array. Target a business field (e.g. serviceName), NOT metadata fields like _id or _field_names. Example: [{\"term\":{\"serviceName\":\"ts-auth-service\"}}].",
+            "title": "Filter",
+            "type": "string"
+          },
+          "dsl": {
+            "default": "",
+            "description": "Complete DSL query as JSON string",
+            "title": "Dsl",
+            "type": "string"
+          },
+          "ppl": {
+            "default": "",
+            "description": "PPL query without time filtering (added automatically)",
+            "title": "Ppl",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "index",
+          "selectionTimeRangeStart",
+          "selectionTimeRangeEnd",
+          "timeField"
+        ],
+        "title": "DataDistributionToolArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "POST",
+      "bypass_write_filter": true,
+      "annotations": {
+        "title": "Analyze Data Distribution",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "DataDistributionTool",
+      "connection": true,
+      "operation": "executing DataDistributionTool"
+    },
+    {
+      "display_name": "LogPatternAnalysisTool",
+      "description": "Clusters raw log messages into patterns using ML, then highlights which patterns are new or surging compared to a baseline period. Supports three modes: (1) Insight mode (no baseline): extracts and ranks all patterns in the target window; (2) Diff mode (with baseline, no trace): shows patterns that appeared or surged; (3) Sequence mode (with baseline + traceFieldName): finds anomalous request sequences. Useful for discovering error patterns without knowing specific keywords upfront.",
+      "input_schema": {
+        "description": "Arguments for the LogPatternAnalysisTool.",
+        "properties": {
+          "index": {
+            "description": "Target OpenSearch index name containing log data",
+            "title": "Index",
+            "type": "string"
+          },
+          "logFieldName": {
+            "description": "Field containing raw log messages to analyze",
+            "title": "Logfieldname",
+            "type": "string"
+          },
+          "selectionTimeRangeStart": {
+            "description": "Start time for analysis target period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Selectiontimerangestart",
+            "type": "string"
+          },
+          "selectionTimeRangeEnd": {
+            "description": "End time for analysis target period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Selectiontimerangeend",
+            "type": "string"
+          },
+          "timeField": {
+            "description": "Date/time field for time-based filtering(required)",
+            "title": "Timefield",
+            "type": "string"
+          },
+          "traceFieldName": {
+            "default": "",
+            "description": "Field for trace/correlation ID (optional)",
+            "title": "Tracefieldname",
+            "type": "string"
+          },
+          "baseTimeRangeStart": {
+            "default": "",
+            "description": "Start time for baseline comparison period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Basetimerangestart",
+            "type": "string"
+          },
+          "baseTimeRangeEnd": {
+            "default": "",
+            "description": "End time for baseline comparison period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Basetimerangeend",
+            "type": "string"
+          },
+          "filter": {
+            "default": "",
+            "description": "PPL boolean expression to filter logs (e.g. serviceName='ts-auth-service')",
+            "title": "Filter",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "index",
+          "logFieldName",
+          "selectionTimeRangeStart",
+          "selectionTimeRangeEnd",
+          "timeField"
+        ],
+        "title": "LogPatternAnalysisToolArgs",
+        "type": "object"
+      },
+      "min_version": "2.19.0",
+      "http_methods": "POST",
+      "bypass_write_filter": true,
+      "annotations": {
+        "title": "Analyze Log Patterns",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "LogPatternAnalysisTool",
+      "connection": true,
+      "operation": "executing LogPatternAnalysisTool"
+    },
+    {
+      "display_name": "MetricChangeAnalysisTool",
+      "description": "Compares percentile distributions (P50, P90) of ALL numeric fields between a baseline and an anomaly window, then returns the top fields ranked by change score. Provide two short time windows of similar duration (e.g. 15-30 min each): one before the anomaly (baseline) and one during (selection). Returns changeScore, P50/P90 values, and log-ratios for each field. IMPORTANT: ALWAYS pass timeField. Discover the time field first, being sure to find the correct field. Omitting timeField, or passing a field that is absent from the index, causes a 'No data found' error and leads to a wrong conclusion.",
+      "input_schema": {
+        "description": "Arguments for the MetricChangeAnalysisTool.",
+        "properties": {
+          "index": {
+            "description": "Target OpenSearch index name",
+            "title": "Index",
+            "type": "string"
+          },
+          "selectionTimeRangeStart": {
+            "description": "Start of target period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Selectiontimerangestart",
+            "type": "string"
+          },
+          "selectionTimeRangeEnd": {
+            "description": "End of target period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Selectiontimerangeend",
+            "type": "string"
+          },
+          "timeField": {
+            "description": "Date/time field for filtering",
+            "title": "Timefield",
+            "type": "string"
+          },
+          "baselineTimeRangeStart": {
+            "description": "Start of baseline period (format: yyyy-MM-dd HH:mm:ss)",
+            "title": "Baselinetimerangestart",
+            "type": "string"
+          },
+          "baselineTimeRangeEnd": {
+            "description": "End of baseline period (format: yyyy-MM-dd HH:mm:ss). Should be at or before selectionTimeRangeStart",
+            "title": "Baselinetimerangeend",
+            "type": "string"
+          },
+          "topN": {
+            "default": 10,
+            "description": "Number of top fields to return, ranked by change score (default: 10)",
+            "title": "Topn",
+            "type": "integer"
+          },
+          "queryType": {
+            "default": "dsl",
+            "description": "Query type: 'ppl' or 'dsl' (default: 'dsl')",
+            "title": "Querytype",
+            "type": "string"
+          },
+          "filter": {
+            "default": "",
+            "description": "Optional DSL filter, a single JSON object or a JSON array of clauses. Target a business field (e.g. serviceName), NOT metadata fields like _id. Example: {\"term\":{\"serviceName\":\"ts-auth-service\"}}.",
+            "title": "Filter",
+            "type": "string"
+          },
+          "dsl": {
+            "default": "",
+            "description": "Complete raw DSL query as JSON string (optional)",
+            "title": "Dsl",
+            "type": "string"
+          },
+          "ppl": {
+            "default": "",
+            "description": "Complete PPL statement without time information (optional)",
+            "title": "Ppl",
+            "type": "string"
+          },
+          "groupBy": {
+            "description": "Optional categorical keyword fields to bucket by before computing percentiles. Leave empty when the index has many numeric columns (metric identity is in the column name); pass dimensions like service_name / cmdb_id / kpi_name when there are few numeric columns so distinct services / hosts / KPIs are not blended. Never pass time/date fields. Output `field` becomes \"<group>_<column>\" (or \"<g1>|<g2>_<column>\" for multiple).",
+            "items": {
+              "type": "string"
+            },
+            "title": "Groupby",
+            "type": "array"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "index",
+          "selectionTimeRangeStart",
+          "selectionTimeRangeEnd",
+          "timeField",
+          "baselineTimeRangeStart",
+          "baselineTimeRangeEnd"
+        ],
+        "title": "MetricChangeAnalysisToolArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "POST",
+      "bypass_write_filter": true,
+      "annotations": {
+        "title": "Analyze Metric Changes",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "MetricChangeAnalysisTool",
+      "connection": true,
+      "operation": "executing MetricChangeAnalysisTool"
+    },
+    {
+      "display_name": "CreateAgenticMemorySessionTool",
+      "description": "Create a new session in a memory container.",
+      "input_schema": {
+        "description": "Arguments for creating a new session in a agentic memory container.",
+        "examples": [
+          {
+            "memory_container_id": "SdjmmpgBOh0h20Y9kWuN",
+            "metadata": {
+              "key1": "value1"
+            },
+            "session_id": "abc123"
+          },
+          {
+            "memory_container_id": "SdjmmpgBOh0h20Y9kWuN",
+            "metadata": {
+              "key1": "value1"
+            },
+            "namespace": {
+              "user_id": "bob"
+            },
+            "summary": "This is a test session"
+          },
+          {
+            "memory_container_id": "SdjmmpgBOh0h20Y9kWuN",
+            "metadata": {
+              "category": "onboarding",
+              "priority": "high"
+            },
+            "namespace": {
+              "agent_id": "onboarding_bot",
+              "user_id": "alice"
+            },
+            "summary": "Session for user onboarding"
+          }
+        ],
+        "properties": {
+          "memory_container_id": {
+            "description": "The ID of the memory container.",
+            "title": "Memory Container Id",
+            "type": "string"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A custom session ID. If provided, this ID is used for the session. If not provided, a random ID is generated.",
+            "title": "Session Id"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A session summary or description.",
+            "title": "Summary"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional metadata for the session provided as key-value pairs.",
+            "title": "Metadata"
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Namespace information for organizing the session.",
+            "title": "Namespace"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory_container_id"
+        ],
+        "title": "CreateAgenticMemorySessionArgs",
+        "type": "object"
+      },
+      "min_version": "3.3.0",
+      "http_methods": "POST",
+      "annotations": {
+        "title": "Create Agentic Memory Session",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "key": "CreateAgenticMemorySessionTool",
+      "connection": true,
+      "operation": "creating session"
+    },
+    {
+      "display_name": "AddAgenticMemoriesTool",
+      "description": "Add an agentic memory to a memory container.",
+      "input_schema": {
+        "$defs": {
+          "MessageContentItem": {
+            "description": "Schema for the content part of a message.\n\nUsed for strong typing in 'messages' fields.",
+            "properties": {
+              "text": {
+                "description": "The text content of the message.",
+                "title": "Text",
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the content (e.g., 'text'). ",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "type"
+            ],
+            "title": "MessageContentItem",
+            "type": "object"
+          },
+          "MessageItem": {
+            "description": "Schema for a single message in 'messages' field.\n\nUsed for strong typing.",
+            "properties": {
+              "role": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The role of the entity (e.g., 'user', 'assistant').",
+                "title": "Role"
+              },
+              "content": {
+                "description": "A list of content items for this message.",
+                "items": {
+                  "$ref": "#/$defs/MessageContentItem"
+                },
+                "title": "Content",
+                "type": "array"
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "title": "MessageItem",
+            "type": "object"
+          },
+          "PayloadType": {
+            "description": "Specifies the type of payload being added to agentic memory.",
+            "enum": [
+              "conversational",
+              "data"
+            ],
+            "title": "PayloadType",
+            "type": "string"
+          }
+        },
+        "description": "Arguments for adding memories to the agentic memory container.",
+        "examples": [
+          {
+            "infer": true,
+            "memory_container_id": "SdjmmpgBOh0h20Y9kWuN",
+            "messages": [
+              {
+                "content": [
+                  {
+                    "text": "I'm Bob, I really like swimming.",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              },
+              {
+                "content": [
+                  {
+                    "text": "Cool, nice. Hope you enjoy your life.",
+                    "type": "text"
+                  }
+                ],
+                "role": "assistant"
+              }
+            ],
+            "metadata": {
+              "branch": {
+                "branch_name": "high",
+                "root_event_id": "228nadfs879mtgk"
+              },
+              "status": "checkpoint"
+            },
+            "namespace": {
+              "user_id": "bob"
+            },
+            "payload_type": "conversational",
+            "tags": {
+              "topic": "personal info"
+            }
+          },
+          {
+            "infer": false,
+            "memory_container_id": "SdjmmpgBOh0h20Y9kWuN",
+            "metadata": {
+              "anyobject": "abc",
+              "status": "checkpoint"
+            },
+            "namespace": {
+              "agent_id": "testAgent1"
+            },
+            "payload_type": "data",
+            "structured_data": {
+              "time_range": {
+                "end": "2025-09-15",
+                "start": "2025-09-11"
+              }
+            },
+            "tags": {
+              "topic": "agent_state"
+            }
+          }
+        ],
+        "properties": {
+          "memory_container_id": {
+            "description": "The ID of the memory container.",
+            "title": "Memory Container Id",
+            "type": "string"
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/MessageItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A list of messages for a conversational payload...",
+            "title": "Messages"
+          },
+          "structured_data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Structured data content for data memory. Required when payload_type is data.",
+            "title": "Structured Data"
+          },
+          "binary_data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Binary data content encoded as a Base64 string for binary payloads.",
+            "title": "Binary Data"
+          },
+          "payload_type": {
+            "$ref": "#/$defs/PayloadType",
+            "description": "The type of payload. Valid values are conversational or data."
+          },
+          "namespace": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The namespace context for organizing memories...",
+            "title": "Namespace"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional metadata for the memory...",
+            "title": "Metadata"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Tags for categorizing and organizing memories.",
+            "title": "Tags"
+          },
+          "infer": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": false,
+            "description": "Whether to use a large language model (LLM) to extract key information...",
+            "title": "Infer"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory_container_id",
+          "payload_type"
+        ],
+        "title": "AddAgenticMemoriesArgs",
+        "type": "object"
+      },
+      "min_version": "3.3.0",
+      "http_methods": "POST",
+      "annotations": {
+        "title": "Add Agentic Memories",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "key": "AddAgenticMemoriesTool",
+      "connection": true,
+      "operation": "adding memories"
+    },
+    {
+      "display_name": "GetAgenticMemoryTool",
+      "description": "Retrieve a specific memory by its type and ID.",
+      "input_schema": {
+        "$defs": {
+          "MemoryType": {
+            "description": "Specifies the different types of agentic memory.",
+            "enum": [
+              "sessions",
+              "working",
+              "long-term",
+              "history"
+            ],
+            "title": "MemoryType",
+            "type": "string"
+          }
+        },
+        "description": "Arguments for retrieving a specific agentic memory by its type and ID.",
+        "examples": [
+          {
+            "id": "XyEuiJkBeh2gPPwzjYWM",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "working"
+          },
+          {
+            "id": "DcxjTpkBvwXRq366C1Zz",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "long-term"
+          },
+          {
+            "id": "CcxjTpkBvwXRq366A1aE",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "sessions"
+          },
+          {
+            "id": "eMxnTpkBvwXRq366hmAU",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "history"
+          }
+        ],
+        "properties": {
+          "memory_container_id": {
+            "description": "The ID of the memory container.",
+            "title": "Memory Container Id",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/$defs/MemoryType",
+            "description": "The memory type. Valid values are sessions, working, long-term, and history."
+          },
+          "id": {
+            "description": "The ID of the memory to retrieve.",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory_container_id",
+          "type",
+          "id"
+        ],
+        "title": "GetAgenticMemoryArgs",
+        "type": "object"
+      },
+      "min_version": "3.3.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Agentic Memory",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetAgenticMemoryTool",
+      "connection": true,
+      "operation": "retrieving memory"
+    },
+    {
+      "display_name": "UpdateAgenticMemoryTool",
+      "description": "Update a specific memory by its type and ID.",
+      "input_schema": {
+        "$defs": {
+          "MessageContentItem": {
+            "description": "Schema for the content part of a message.\n\nUsed for strong typing in 'messages' fields.",
+            "properties": {
+              "text": {
+                "description": "The text content of the message.",
+                "title": "Text",
+                "type": "string"
+              },
+              "type": {
+                "description": "The type of the content (e.g., 'text'). ",
+                "title": "Type",
+                "type": "string"
+              }
+            },
+            "required": [
+              "text",
+              "type"
+            ],
+            "title": "MessageContentItem",
+            "type": "object"
+          },
+          "MessageItem": {
+            "description": "Schema for a single message in 'messages' field.\n\nUsed for strong typing.",
+            "properties": {
+              "role": {
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null,
+                "description": "The role of the entity (e.g., 'user', 'assistant').",
+                "title": "Role"
+              },
+              "content": {
+                "description": "A list of content items for this message.",
+                "items": {
+                  "$ref": "#/$defs/MessageContentItem"
+                },
+                "title": "Content",
+                "type": "array"
+              }
+            },
+            "required": [
+              "content"
+            ],
+            "title": "MessageItem",
+            "type": "object"
+          }
+        },
+        "description": "Arguments for updating a specific agentic memory by its type and ID.",
+        "examples": [
+          {
+            "additional_info": {
+              "key1": "value1",
+              "last_activity": "2025-09-15T17:30:00Z"
+            },
+            "id": "N2CDipkB2Mtr6INFFcX8",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "sessions"
+          },
+          {
+            "id": "XyEuiJkBeh2gPPwzjYWM",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "tags": {
+              "priority": "high",
+              "topic": "updated_topic"
+            },
+            "type": "working"
+          },
+          {
+            "id": "DcxjTpkBvwXRq366C1Zz",
+            "memory": "User's name is Bob Smith",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "tags": {
+              "topic": "personal info",
+              "updated": "true"
+            },
+            "type": "long-term"
+          },
+          {
+            "id": "another_working_memory_id",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "messages": [
+              {
+                "content": [
+                  {
+                    "text": "Updated user message",
+                    "type": "text"
+                  }
+                ],
+                "role": "user"
+              }
+            ],
+            "metadata": {
+              "status": "updated"
+            },
+            "type": "working"
+          }
+        ],
+        "properties": {
+          "memory_container_id": {
+            "description": "The ID of the memory container.",
+            "title": "Memory Container Id",
+            "type": "string"
+          },
+          "type": {
+            "description": "The memory type. Valid values are sessions, working, and long-term. Note that history memory cannot be updated.",
+            "enum": [
+              "sessions",
+              "working",
+              "long-term"
+            ],
+            "title": "Type",
+            "type": "string"
+          },
+          "id": {
+            "description": "The ID of the memory to update.",
+            "title": "Id",
+            "type": "string"
+          },
+          "summary": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The summary of the session.",
+            "title": "Summary"
+          },
+          "metadata": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional metadata for the memory (for example, status, branch, or custom fields).",
+            "title": "Metadata"
+          },
+          "agents": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional information about the agents.",
+            "title": "Agents"
+          },
+          "additional_info": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional metadata to associate with the session.",
+            "title": "Additional Info"
+          },
+          "messages": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/MessageItem"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Updated conversation messages (for conversation type).",
+            "title": "Messages"
+          },
+          "structured_data": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Updated structured data content (for data memory payloads).",
+            "title": "Structured Data"
+          },
+          "binary_data": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Updated binary data content encoded as a Base64 string (for data memory payloads).",
+            "title": "Binary Data"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Updated tags for categorization.",
+            "title": "Tags"
+          },
+          "memory": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "The updated memory content.",
+            "title": "Memory"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory_container_id",
+          "type",
+          "id"
+        ],
+        "title": "UpdateAgenticMemoryArgs",
+        "type": "object"
+      },
+      "min_version": "3.3.0",
+      "http_methods": "PUT",
+      "annotations": {
+        "title": "Update Agentic Memory",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "UpdateAgenticMemoryTool",
+      "connection": true,
+      "operation": "updating memory"
+    },
+    {
+      "display_name": "DeleteAgenticMemoryByIDTool",
+      "description": "Deletes specific agentic memory container by its type and ID.",
+      "input_schema": {
+        "$defs": {
+          "MemoryType": {
+            "description": "Specifies the different types of agentic memory.",
+            "enum": [
+              "sessions",
+              "working",
+              "long-term",
+              "history"
+            ],
+            "title": "MemoryType",
+            "type": "string"
+          }
+        },
+        "description": "Arguments for deleting a specific agentic memory by its type and ID.",
+        "examples": [
+          {
+            "id": "XyEuiJkBeh2gPPwzjYWM",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "working"
+          },
+          {
+            "id": "DcxjTpkBvwXRq366C1Zz",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "long-term"
+          },
+          {
+            "id": "CcxjTpkBvwXRq366A1aE",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "sessions"
+          },
+          {
+            "id": "eMxnTpkBvwXRq366hmAU",
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "type": "history"
+          }
+        ],
+        "properties": {
+          "memory_container_id": {
+            "description": "The ID of the memory container.",
+            "title": "Memory Container Id",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/$defs/MemoryType",
+            "description": "The type of memory to delete. Valid values are sessions, working, long-term, and history."
+          },
+          "id": {
+            "description": "The ID of the specific memory to delete.",
+            "title": "Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory_container_id",
+          "type",
+          "id"
+        ],
+        "title": "DeleteAgenticMemoryByIDArgs",
+        "type": "object"
+      },
+      "min_version": "3.3.0",
+      "http_methods": "DELETE",
+      "annotations": {
+        "title": "Delete Agentic Memory by ID",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "DeleteAgenticMemoryByIDTool",
+      "connection": true,
+      "operation": "deleting memory"
+    },
+    {
+      "display_name": "DeleteAgenticMemoryByQueryTool",
+      "description": "Deletes specific agentic memory by query.",
+      "input_schema": {
+        "$defs": {
+          "MemoryType": {
+            "description": "Specifies the different types of agentic memory.",
+            "enum": [
+              "sessions",
+              "working",
+              "long-term",
+              "history"
+            ],
+            "title": "MemoryType",
+            "type": "string"
+          }
+        },
+        "description": "Arguments for deleting agentic memories by query.",
+        "examples": [
+          {
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "query": {
+              "match": {
+                "owner_id": "admin"
+              }
+            },
+            "type": "working"
+          },
+          {
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "query": {
+              "range": {
+                "created_time": {
+                  "lt": "2025-09-01"
+                }
+              }
+            },
+            "type": "long-term"
+          },
+          {
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "query": {
+              "term": {
+                "namespace.user_id": "inactive_user"
+              }
+            },
+            "type": "sessions"
+          }
+        ],
+        "properties": {
+          "memory_container_id": {
+            "description": "The ID of the memory container.",
+            "title": "Memory Container Id",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/$defs/MemoryType",
+            "description": "The type of memory to delete. Valid values are sessions, working, long-term, and history."
+          },
+          "query": {
+            "additionalProperties": true,
+            "description": "The query to match the memories you want to delete. This should be a valid OpenSearch query DSL object.",
+            "title": "Query",
+            "type": "object"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory_container_id",
+          "type",
+          "query"
+        ],
+        "title": "DeleteAgenticMemoryByQueryArgs",
+        "type": "object"
+      },
+      "min_version": "3.3.0",
+      "http_methods": "POST",
+      "annotations": {
+        "title": "Delete Agentic Memories by Query",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "DeleteAgenticMemoryByQueryTool",
+      "connection": true,
+      "operation": "deleting memories by query"
+    },
+    {
+      "display_name": "SearchAgenticMemoryTool",
+      "description": "Search for memories of a specific type within a memory container.",
+      "input_schema": {
+        "$defs": {
+          "MemoryType": {
+            "description": "Specifies the different types of agentic memory.",
+            "enum": [
+              "sessions",
+              "working",
+              "long-term",
+              "history"
+            ],
+            "title": "MemoryType",
+            "type": "string"
+          }
+        },
+        "description": "Arguments for searching memories of a specific type within a agentic memory container.",
+        "examples": [
+          {
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "query": {
+              "match_all": {}
+            },
+            "sort": [
+              {
+                "created_time": {
+                  "order": "desc"
+                }
+              }
+            ],
+            "type": "sessions"
+          },
+          {
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "query": {
+              "bool": {
+                "must": [
+                  {
+                    "term": {
+                      "namespace.user_id": "bob"
+                    }
+                  }
+                ]
+              }
+            },
+            "sort": [
+              {
+                "created_time": {
+                  "order": "desc"
+                }
+              }
+            ],
+            "type": "long-term"
+          },
+          {
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "query": {
+              "match_all": {}
+            },
+            "sort": [
+              {
+                "created_time": {
+                  "order": "desc"
+                }
+              }
+            ],
+            "type": "history"
+          },
+          {
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "query": {
+              "bool": {
+                "must": [
+                  {
+                    "term": {
+                      "namespace.user_id": "bob"
+                    }
+                  }
+                ],
+                "must_not": [
+                  {
+                    "exists": {
+                      "field": "tags.parent_memory_id"
+                    }
+                  }
+                ]
+              }
+            },
+            "sort": [
+              {
+                "created_time": {
+                  "order": "desc"
+                }
+              }
+            ],
+            "type": "working"
+          },
+          {
+            "memory_container_id": "HudqiJkB1SltqOcZusVU",
+            "query": {
+              "term": {
+                "namespace.session_id": "123"
+              }
+            },
+            "sort": [
+              {
+                "created_time": {
+                  "order": "desc"
+                }
+              }
+            ],
+            "type": "working"
+          }
+        ],
+        "properties": {
+          "memory_container_id": {
+            "description": "The ID of the memory container.",
+            "title": "Memory Container Id",
+            "type": "string"
+          },
+          "type": {
+            "$ref": "#/$defs/MemoryType",
+            "description": "The memory type. Valid values are sessions, working, long-term, and history."
+          },
+          "query": {
+            "additionalProperties": true,
+            "description": "The search query using OpenSearch query DSL.",
+            "title": "Query",
+            "type": "object"
+          },
+          "sort": {
+            "anyOf": [
+              {
+                "items": {
+                  "additionalProperties": true,
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Sort specification for the search results.",
+            "title": "Sort"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory_container_id",
+          "type",
+          "query"
+        ],
+        "title": "SearchAgenticMemoryArgs",
+        "type": "object"
+      },
+      "min_version": "3.3.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Search Agentic Memory",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "SearchAgenticMemoryTool",
+      "connection": true,
+      "operation": "searching memory"
+    },
+    {
+      "display_name": "SaveMemoryTool",
+      "description": "Saves a memory to persistent storage in OpenSearch. Use this to remember important facts, user preferences, decisions, plans, or any information that should persist across conversations. Memories are automatically enriched for semantic search. Scope memories using user_id, agent_id, and session_id. Add tags for categorization. IMPORTANT: Save important facts, decisions, user preferences, and insights immediately as they arise during the conversation — don't wait until the end. Also do a final check before finishing to capture anything missed.",
+      "input_schema": {
+        "description": "Arguments for saving a memory.",
+        "examples": [
+          {
+            "memory": "User prefers vegetarian food and is allergic to nuts",
+            "tags": "preference,dietary",
+            "user_id": "user-123"
+          },
+          {
+            "agent_id": "project-assistant",
+            "memory": "Project deadline is March 15, 2026",
+            "tags": "project,deadline",
+            "user_id": "user-123"
+          }
+        ],
+        "properties": {
+          "memory": {
+            "description": "The text content to remember. Should be a clear, self-contained statement.",
+            "title": "Memory",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "User identifier to scope this memory to a specific user.",
+            "title": "User Id"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Agent identifier to scope this memory to a specific agent.",
+            "title": "Agent Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Session identifier to scope this memory to a specific session.",
+            "title": "Session Id"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Comma-separated tags for categorizing the memory (e.g. \"preference,food\").",
+            "title": "Tags"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory"
+        ],
+        "title": "SaveMemoryArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET, POST, PUT",
+      "bypass_write_filter": true,
+      "memory_tool": true,
+      "annotations": {
+        "title": "Save Memory",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "key": "SaveMemoryTool",
+      "connection": true,
+      "operation": "saving memory"
+    },
+    {
+      "display_name": "SearchMemoryTool",
+      "description": "Searches stored memories using natural language. Returns the most relevant memories ranked by semantic similarity. Use this to recall previously stored information such as user preferences, past decisions, project details, or any facts saved with SaveMemoryTool. Filter results by user_id, agent_id, session_id, or tags. IMPORTANT: Always call this tool at the start of a conversation to check for relevant context. Also search memory whenever the user asks about bugs, decisions, features, configurations, or any topic that may have been previously discussed or worked on — even if they don't explicitly reference a prior conversation.",
+      "input_schema": {
+        "description": "Arguments for searching memories.",
+        "examples": [
+          {
+            "query": "dietary preferences",
+            "user_id": "user-123"
+          },
+          {
+            "query": "project deadlines",
+            "size": 5,
+            "tags": "project",
+            "user_id": "user-123"
+          }
+        ],
+        "properties": {
+          "query": {
+            "description": "Natural language search query to find relevant memories. Use \"*\" to list all memories.",
+            "title": "Query",
+            "type": "string"
+          },
+          "user_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter memories by user ID.",
+            "title": "User Id"
+          },
+          "agent_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter memories by agent ID.",
+            "title": "Agent Id"
+          },
+          "session_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Filter memories by session ID.",
+            "title": "Session Id"
+          },
+          "tags": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Comma-separated tags to filter by (e.g. \"preference,food\").",
+            "title": "Tags"
+          },
+          "size": {
+            "default": 10,
+            "description": "Maximum number of memories to return (default 10, max 100).",
+            "title": "Size",
+            "type": "integer"
+          },
+          "recency_offset_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Memories newer than this many hours receive full relevance score (default 24). Increase to widen the full-score window; decrease to prioritize only very recent memories.",
+            "title": "Recency Offset Hours"
+          },
+          "recency_half_life_hours": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Relevance score halves every this many hours past the offset (default 168 = 7 days). Decrease for faster decay (prefer recent); increase to weight older memories more equally.",
+            "title": "Recency Half Life Hours"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "query"
+        ],
+        "title": "SearchMemoryArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "memory_tool": true,
+      "annotations": {
+        "title": "Search Memories",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "SearchMemoryTool",
+      "connection": true,
+      "operation": "searching memories"
+    },
+    {
+      "display_name": "DeleteMemoryTool",
+      "description": "Deletes a specific memory by its ID. Use this to remove outdated, incorrect, or no longer relevant memories. Get the memory ID from SearchMemoryTool results.",
+      "input_schema": {
+        "description": "Arguments for deleting a memory.",
+        "examples": [
+          {
+            "memory_id": "abc123xyz"
+          }
+        ],
+        "properties": {
+          "memory_id": {
+            "description": "The ID of the memory document to delete.",
+            "title": "Memory Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "memory_id"
+        ],
+        "title": "DeleteMemoryArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET, DELETE",
+      "bypass_write_filter": true,
+      "memory_tool": true,
+      "annotations": {
+        "title": "Delete Memory",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "DeleteMemoryTool",
+      "connection": true,
+      "operation": "deleting memory"
+    },
+    {
+      "display_name": "ListIndexTool",
+      "description": "Lists indices in the OpenSearch cluster. If an index name or pattern is specified, return only information about the provided index or index pattern. The include_detail flag controls output: if False, returns only index name(s); if True (default), returns full metadata.",
+      "input_schema": {
+        "description": "Arguments for the ListIndicesTool.",
+        "properties": {
+          "index": {
+            "default": "",
+            "description": "The name of the index or index pattern to get information for.",
+            "title": "Index",
+            "type": "string"
+          },
+          "include_detail": {
+            "default": true,
+            "description": "Whether to include detailed information. If False, returns only index name(s). If True, returns full metadata.",
+            "title": "Include Detail",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "ListIndicesArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "List Indices",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "ListIndexTool",
+      "connection": true,
+      "operation": "listing indices"
+    },
+    {
+      "display_name": "IndexMappingTool",
+      "description": "Retrieves index mapping and setting information for an index in OpenSearch",
+      "input_schema": {
+        "description": "Arguments for the GetIndexMappingTool.",
+        "properties": {
+          "index": {
+            "description": "The name of the index to get mapping information for",
+            "title": "Index",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "index"
+        ],
+        "title": "GetIndexMappingArgs",
+        "type": "object"
+      },
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Index Mapping",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "IndexMappingTool",
+      "connection": true,
+      "operation": "getting mapping"
+    },
+    {
+      "display_name": "SearchIndexTool",
+      "description": "Searches an index using a query written in query domain-specific language (DSL) in OpenSearch. PREREQUISITE: You need to know the mappings of the index before constructing queries.",
+      "input_schema": {
+        "description": "Arguments for the SearchIndexTool.",
+        "properties": {
+          "index": {
+            "description": "The name of the index to search in",
+            "title": "Index",
+            "type": "string"
+          },
+          "query_dsl": {
+            "description": "The search query in OpenSearch query DSL format. For keyword-type fields (mapping shows \"type\": \"keyword\"), use field name DIRECTLY - do NOT add .keyword suffix. For text-type fields with .keyword subfields, use the .keyword suffix for exact matches. For date/time range queries, MUST include \"format\" parameter (commonly \"format\": \"strict_date_optional_time||epoch_millis\"), e.g. {\"range\": {\"timestamp\": {\"gte\": \"2025-12-29T17:15:12Z\", \"lte\": \"2025-12-30T08:15:12Z\", \"format\": \"strict_date_optional_time||epoch_millis\"}}}; if using non-ISO formats, adjust \"format\" accordingly.",
+            "title": "Query Dsl"
+          },
+          "format": {
+            "default": "json",
+            "description": "Output format: \"json\" or \"csv\"",
+            "title": "Format",
+            "type": "string"
+          },
+          "size": {
+            "default": 10,
+            "description": "Number of search results to return. The maximum allowed value is 100, unless overridden by configuration.",
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "index",
+          "query_dsl"
+        ],
+        "title": "SearchIndexArgs",
+        "type": "object"
+      },
+      "http_methods": "GET, POST",
+      "annotations": {
+        "title": "Search Index",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "SearchIndexTool",
+      "connection": true,
+      "operation": "searching index"
+    },
+    {
+      "display_name": "GetShardsTool",
+      "description": "Gets information about shards in OpenSearch",
+      "input_schema": {
+        "description": "Arguments for the GetShardsTool.",
+        "properties": {
+          "index": {
+            "description": "The name of the index to get shard information for",
+            "title": "Index",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "index"
+        ],
+        "title": "GetShardsArgs",
+        "type": "object"
+      },
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Shards",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetShardsTool",
+      "connection": true,
+      "operation": "getting shards information"
+    },
+    {
+      "display_name": "GetClusterStateTool",
+      "description": "Gets the current state of the cluster including node information, index settings, and more. Can be filtered by specific metrics and indices.",
+      "input_schema": {
+        "description": "Arguments for the GetClusterStateTool.",
+        "examples": [
+          {
+            "index": "my_index",
+            "metric": "nodes"
+          },
+          {
+            "metric": "_all"
+          }
+        ],
+        "properties": {
+          "metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit the information returned to the specified metrics. Options include: _all, blocks, metadata, nodes, routing_table, routing_nodes, master_node, version",
+            "title": "Metric"
+          },
+          "index": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit the information returned to the specified indices",
+            "title": "Index"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "GetClusterStateArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Cluster State",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetClusterStateTool",
+      "connection": true,
+      "operation": "getting cluster state"
+    },
+    {
+      "display_name": "GetSegmentsTool",
+      "description": "Gets information about Lucene segments in indices, including memory usage, document counts, and segment sizes. Can be filtered by specific indices.",
+      "input_schema": {
+        "description": "Arguments for the GetSegmentsTool.",
+        "examples": [
+          {
+            "index": "my_index"
+          },
+          {}
+        ],
+        "properties": {
+          "index": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit the information returned to the specified indices. If not provided, returns segments for all indices.",
+            "title": "Index"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "GetSegmentsArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Segments",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetSegmentsTool",
+      "connection": true,
+      "operation": "getting segment information"
+    },
+    {
+      "display_name": "CatNodesTool",
+      "description": "Lists node-level information, including node roles and load metrics. Gets information about nodes metrics in the OpenSearch cluster, including system metrics pid, name, cluster_manager, ip, port, version, build, jdk, along with disk, heap, ram, and file_desc. Can be filtered to specific metrics.",
+      "input_schema": {
+        "description": "Arguments for the CatNodesTool.",
+        "examples": [
+          {
+            "metrics": "name,ip,heap.percent,cpu,load_1m"
+          },
+          {}
+        ],
+        "properties": {
+          "metrics": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A comma-separated list of metrics to display. Available metrics include: id, name, ip, port, role, master, heap.percent, ram.percent, cpu, load_1m, load_5m, load_15m, disk.total, disk.used, disk.avail, disk.used_percent",
+            "title": "Metrics"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "CatNodesArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Cat Nodes",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "CatNodesTool",
+      "connection": true,
+      "operation": "getting node information"
+    },
+    {
+      "display_name": "GetIndexInfoTool",
+      "description": "Gets detailed information about an index including mappings, settings, and aliases. Supports wildcards in index names.",
+      "input_schema": {
+        "description": "Arguments for the GetIndexInfoTool.",
+        "examples": [
+          {
+            "index": "my_index"
+          },
+          {
+            "index": "my_index*"
+          }
+        ],
+        "properties": {
+          "index": {
+            "description": "The name of the index to get detailed information for. Wildcards are supported.",
+            "title": "Index",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "index"
+        ],
+        "title": "GetIndexInfoArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Index Info",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetIndexInfoTool",
+      "connection": true,
+      "operation": "getting index information"
+    },
+    {
+      "display_name": "GetIndexStatsTool",
+      "description": "Gets statistics about an index including document count, store size, indexing and search performance metrics. Can be filtered to specific metrics.",
+      "input_schema": {
+        "description": "Arguments for the GetIndexStatsTool.",
+        "examples": [
+          {
+            "index": "my_index"
+          },
+          {
+            "index": "my_index",
+            "metric": "search,indexing"
+          }
+        ],
+        "properties": {
+          "index": {
+            "description": "The name of the index to get statistics for. Wildcards are supported.",
+            "title": "Index",
+            "type": "string"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Limit the information returned to the specified metrics. Options include: _all, completion, docs, fielddata, flush, get, indexing, merge, query_cache, refresh, request_cache, search, segments, store, warmer, bulk",
+            "title": "Metric"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "index"
+        ],
+        "title": "GetIndexStatsArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Index Stats",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetIndexStatsTool",
+      "connection": true,
+      "operation": "getting index statistics"
+    },
+    {
+      "display_name": "GetQueryInsightsTool",
+      "description": "Gets query insights from the /_insights/top_queries endpoint, showing information about query patterns and performance.",
+      "input_schema": {
+        "description": "Arguments for the GetQueryInsightsTool.",
+        "examples": [
+          {}
+        ],
+        "properties": {},
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "GetQueryInsightsArgs",
+        "type": "object"
+      },
+      "min_version": "2.12.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Query Insights",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetQueryInsightsTool",
+      "connection": true,
+      "operation": "getting query insights"
+    },
+    {
+      "display_name": "GetNodesHotThreadsTool",
+      "description": "Gets information about hot threads in the cluster nodes from the /_nodes/hot_threads endpoint.",
+      "input_schema": {
+        "description": "Arguments for the GetNodesHotThreadsTool.",
+        "examples": [
+          {}
+        ],
+        "properties": {},
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "GetNodesHotThreadsArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Nodes Hot Threads",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetNodesHotThreadsTool",
+      "connection": true,
+      "operation": "getting hot threads information"
+    },
+    {
+      "display_name": "GetAllocationTool",
+      "description": "Gets information about shard allocation across nodes in the cluster from the /_cat/allocation endpoint.",
+      "input_schema": {
+        "description": "Arguments for the GetAllocationTool.",
+        "examples": [
+          {}
+        ],
+        "properties": {},
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "GetAllocationArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Shard Allocation",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetAllocationTool",
+      "connection": true,
+      "operation": "getting allocation information"
+    },
+    {
+      "display_name": "GetLongRunningTasksTool",
+      "description": "Gets information about long-running tasks in the cluster, sorted by running time in descending order.",
+      "input_schema": {
+        "description": "Arguments for the GetLongRunningTasksTool.",
+        "examples": [
+          {},
+          {
+            "limit": 5
+          }
+        ],
+        "properties": {
+          "limit": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": 10,
+            "description": "The maximum number of tasks to return. Default is 10.",
+            "title": "Limit"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "GetLongRunningTasksArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Long-Running Tasks",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetLongRunningTasksTool",
+      "connection": true,
+      "operation": "getting long-running tasks information"
+    },
+    {
+      "display_name": "GetNodesTool",
+      "description": "Gets detailed information about nodes in the OpenSearch cluster, including static information like host system details, JVM info, processor type, node settings, thread pools, installed plugins, and more. Can be filtered by specific nodes and metrics.",
+      "input_schema": {
+        "description": "Arguments for the GetNodesTool.",
+        "examples": [
+          {},
+          {
+            "metric": "process,transport",
+            "node_id": "master:true"
+          },
+          {
+            "metric": "jvm,os",
+            "node_id": "_local"
+          }
+        ],
+        "properties": {
+          "node_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A comma-separated list of node IDs or names to limit the returned information. Supports node filters like _local, _master, master:true, data:false, etc. Defaults to _all.",
+            "title": "Node Id"
+          },
+          "metric": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "A comma-separated list of metric groups to include in the response. Options include: settings, os, process, jvm, thread_pool, transport, http, plugins, ingest, aggregations, indices. Defaults to all metrics.",
+            "title": "Metric"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "GetNodesArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Nodes",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetNodesTool",
+      "connection": true,
+      "operation": "getting nodes information"
+    },
+    {
+      "display_name": "GetQuerySetTool",
+      "description": "Retrieves a specific query set by ID from the OpenSearch Search Relevance plugin. Query sets are collections of search queries used for relevance testing and evaluation.",
+      "input_schema": {
+        "description": "Arguments for the GetQuerySetTool.",
+        "examples": [
+          {
+            "query_set_id": "my-query-set-id"
+          }
+        ],
+        "properties": {
+          "query_set_id": {
+            "description": "ID of the query set to retrieve",
+            "title": "Query Set Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "query_set_id"
+        ],
+        "title": "GetQuerySetArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Query Set",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetQuerySetTool",
+      "connection": true,
+      "operation": "retrieving query set"
+    },
+    {
+      "display_name": "CreateQuerySetTool",
+      "description": "Creates a new query set in the OpenSearch Search Relevance plugin by providing a list of queries. Query sets are used for relevance testing and evaluation.",
+      "input_schema": {
+        "description": "Arguments for the CreateQuerySetTool.",
+        "examples": [
+          {
+            "description": "Sample product search queries",
+            "name": "my-query-set",
+            "queries": "[\"laptop\", \"wireless headphones\", \"4k monitor\"]"
+          }
+        ],
+        "properties": {
+          "name": {
+            "description": "Name of the query set",
+            "title": "Name",
+            "type": "string"
+          },
+          "queries": {
+            "description": "JSON array of queries, e.g. [\"query1\", \"query2\"] or [{\"queryText\": \"query1\"}]",
+            "title": "Queries",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "Optional description of the query set",
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "name",
+          "queries"
+        ],
+        "title": "CreateQuerySetArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "PUT",
+      "annotations": {
+        "title": "Create Query Set",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "key": "CreateQuerySetTool",
+      "connection": true,
+      "operation": "creating query set"
+    },
+    {
+      "display_name": "SampleQuerySetTool",
+      "description": "Creates a query set by sampling the top N most frequent queries from user behavior data (UBI indices) in the OpenSearch Search Relevance plugin.",
+      "input_schema": {
+        "description": "Arguments for the SampleQuerySetTool.",
+        "examples": [
+          {
+            "name": "top-queries",
+            "query_set_size": 20
+          },
+          {
+            "description": "Top 50 most frequent user queries",
+            "name": "top-50-queries",
+            "query_set_size": 50
+          },
+          {
+            "description": "Random sample of 30 queries",
+            "name": "random-queries",
+            "query_set_size": 30,
+            "sampling": "random"
+          }
+        ],
+        "properties": {
+          "name": {
+            "description": "Name of the query set",
+            "title": "Name",
+            "type": "string"
+          },
+          "query_set_size": {
+            "default": 20,
+            "description": "Number of top queries to sample (default: 20)",
+            "minimum": 1,
+            "title": "Query Set Size",
+            "type": "integer"
+          },
+          "sampling": {
+            "default": "topn",
+            "description": "Sampling method: \"topn\" (most frequent N queries), \"random\" (random sample), \"pptss\" (probability-proportional-to-size sampling), \"all\" (all queries)",
+            "enum": [
+              "topn",
+              "random",
+              "pptss",
+              "all"
+            ],
+            "title": "Sampling",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "Optional description of the query set",
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "name"
+        ],
+        "title": "SampleQuerySetArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "POST",
+      "annotations": {
+        "title": "Sample Query Set",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "key": "SampleQuerySetTool",
+      "connection": true,
+      "operation": "sampling query set"
+    },
+    {
+      "display_name": "DeleteQuerySetTool",
+      "description": "Deletes a query set by ID from the OpenSearch Search Relevance plugin.",
+      "input_schema": {
+        "description": "Arguments for the DeleteQuerySetTool.",
+        "examples": [
+          {
+            "query_set_id": "my-query-set-id"
+          }
+        ],
+        "properties": {
+          "query_set_id": {
+            "description": "ID of the query set to delete",
+            "title": "Query Set Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "query_set_id"
+        ],
+        "title": "DeleteQuerySetArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "DELETE",
+      "annotations": {
+        "title": "Delete Query Set",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "DeleteQuerySetTool",
+      "connection": true,
+      "operation": "deleting query set"
+    },
+    {
+      "display_name": "GetExperimentTool",
+      "description": "Retrieves a search relevance experiment by ID from the OpenSearch Search Relevance plugin.",
+      "input_schema": {
+        "description": "Arguments for the GetExperimentTool.",
+        "examples": [
+          {
+            "experiment_id": "abc123"
+          }
+        ],
+        "properties": {
+          "experiment_id": {
+            "description": "ID of the experiment to retrieve",
+            "title": "Experiment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "experiment_id"
+        ],
+        "title": "GetExperimentArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Experiment",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetExperimentTool",
+      "connection": true,
+      "operation": "retrieving experiment"
+    },
+    {
+      "display_name": "CreateExperimentTool",
+      "description": "Creates a search relevance experiment using the OpenSearch Search Relevance plugin. Supports three experiment types: PAIRWISE_COMPARISON (compares 2 search configurations head-to-head), POINTWISE_EVALUATION (evaluates 1 configuration against judgment lists), HYBRID_OPTIMIZER (optimizes 1 configuration using judgment lists).",
+      "input_schema": {
+        "description": "Arguments for the CreateExperimentTool.",
+        "examples": [
+          {
+            "experiment_type": "PAIRWISE_COMPARISON",
+            "query_set_id": "qs-123",
+            "search_configuration_ids": "[\"config-1\", \"config-2\"]",
+            "size": 10
+          },
+          {
+            "experiment_type": "POINTWISE_EVALUATION",
+            "judgment_list_ids": "[\"judgment-1\"]",
+            "query_set_id": "qs-123",
+            "search_configuration_ids": "[\"config-1\"]"
+          }
+        ],
+        "properties": {
+          "query_set_id": {
+            "description": "ID of the query set to use for the experiment",
+            "title": "Query Set Id",
+            "type": "string"
+          },
+          "search_configuration_ids": {
+            "description": "JSON array of search configuration IDs. PAIRWISE_COMPARISON requires exactly 2, POINTWISE_EVALUATION and HYBRID_OPTIMIZER require exactly 1. Example: [\"config-id-1\", \"config-id-2\"]",
+            "title": "Search Configuration Ids",
+            "type": "string"
+          },
+          "experiment_type": {
+            "description": "Type of experiment: \"PAIRWISE_COMPARISON\" (compares 2 search configurations, no judgment lists required), \"POINTWISE_EVALUATION\" (evaluates 1 configuration against judgment lists), \"HYBRID_OPTIMIZER\" (optimizes 1 configuration using judgment lists)",
+            "enum": [
+              "PAIRWISE_COMPARISON",
+              "POINTWISE_EVALUATION",
+              "HYBRID_OPTIMIZER"
+            ],
+            "title": "Experiment Type",
+            "type": "string"
+          },
+          "size": {
+            "default": 10,
+            "description": "Number of results to retrieve per query (default: 10)",
+            "minimum": 1,
+            "title": "Size",
+            "type": "integer"
+          },
+          "judgment_list_ids": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "JSON array of judgment list IDs. Required for POINTWISE_EVALUATION and HYBRID_OPTIMIZER. Example: [\"judgment-id-1\"] or [\"judgment-id-1\", \"judgment-id-2\"]",
+            "title": "Judgment List Ids"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "query_set_id",
+          "search_configuration_ids",
+          "experiment_type"
+        ],
+        "title": "CreateExperimentArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "PUT",
+      "annotations": {
+        "title": "Create Experiment",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "key": "CreateExperimentTool",
+      "connection": true,
+      "operation": "creating experiment"
+    },
+    {
+      "display_name": "DeleteExperimentTool",
+      "description": "Deletes a search relevance experiment by ID from the OpenSearch Search Relevance plugin.",
+      "input_schema": {
+        "description": "Arguments for the DeleteExperimentTool.",
+        "examples": [
+          {
+            "experiment_id": "abc123"
+          }
+        ],
+        "properties": {
+          "experiment_id": {
+            "description": "ID of the experiment to delete",
+            "title": "Experiment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "experiment_id"
+        ],
+        "title": "DeleteExperimentArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "DELETE",
+      "annotations": {
+        "title": "Delete Experiment",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "DeleteExperimentTool",
+      "connection": true,
+      "operation": "deleting experiment"
+    },
+    {
+      "display_name": "SearchQuerySetsTool",
+      "description": "Searches query sets in the OpenSearch Search Relevance plugin using OpenSearch query DSL.Accepts a full query DSL body to filter, sort, and paginate results. Returns all query sets when called without a query body.",
+      "input_schema": {
+        "description": "Arguments for the SearchQuerySetsTool.",
+        "examples": [
+          {},
+          {
+            "query_body": {
+              "query": {
+                "match_all": {}
+              },
+              "size": 20
+            }
+          },
+          {
+            "query_body": {
+              "query": {
+                "match": {
+                  "name": "my-name"
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "query_body": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "OpenSearch query DSL body to filter, sort, and paginate results. Defaults to {\"query\": {\"match_all\": {}}} if not provided. Example: {\"query\": {\"match\": {\"name\": \"my-config\"}}, \"size\": 20}",
+            "title": "Query Body"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "SearchQuerySetsArgs",
+        "type": "object"
+      },
+      "min_version": "3.5.0",
+      "http_methods": "GET, POST",
+      "annotations": {
+        "title": "Search Query Sets",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "SearchQuerySetsTool",
+      "connection": true,
+      "operation": "searching query sets"
+    },
+    {
+      "display_name": "SearchSearchConfigurationsTool",
+      "description": "Searches search configurations in the OpenSearch Search Relevance plugin using OpenSearch query DSL.Accepts a full query DSL body to filter, sort, and paginate results. Returns all search configurations when called without a query body.",
+      "input_schema": {
+        "description": "Arguments for the SearchSearchConfigurationsTool.",
+        "examples": [
+          {},
+          {
+            "query_body": {
+              "query": {
+                "match_all": {}
+              },
+              "size": 20
+            }
+          },
+          {
+            "query_body": {
+              "query": {
+                "match": {
+                  "name": "my-name"
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "query_body": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "OpenSearch query DSL body to filter, sort, and paginate results. Defaults to {\"query\": {\"match_all\": {}}} if not provided. Example: {\"query\": {\"match\": {\"name\": \"my-config\"}}, \"size\": 20}",
+            "title": "Query Body"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "SearchSearchConfigurationsArgs",
+        "type": "object"
+      },
+      "min_version": "3.5.0",
+      "http_methods": "GET, POST",
+      "annotations": {
+        "title": "Search Search Configurations",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "SearchSearchConfigurationsTool",
+      "connection": true,
+      "operation": "searching search configurations"
+    },
+    {
+      "display_name": "SearchJudgmentsTool",
+      "description": "Searches judgments in the OpenSearch Search Relevance plugin using OpenSearch query DSL.Accepts a full query DSL body to filter, sort, and paginate results. Returns all judgments when called without a query body.",
+      "input_schema": {
+        "description": "Arguments for the SearchJudgmentsTool.",
+        "examples": [
+          {},
+          {
+            "query_body": {
+              "query": {
+                "match_all": {}
+              },
+              "size": 20
+            }
+          },
+          {
+            "query_body": {
+              "query": {
+                "match": {
+                  "name": "my-name"
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "query_body": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "OpenSearch query DSL body to filter, sort, and paginate results. Defaults to {\"query\": {\"match_all\": {}}} if not provided. Example: {\"query\": {\"match\": {\"name\": \"my-config\"}}, \"size\": 20}",
+            "title": "Query Body"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "SearchJudgmentsArgs",
+        "type": "object"
+      },
+      "min_version": "3.5.0",
+      "http_methods": "GET, POST",
+      "annotations": {
+        "title": "Search Judgments",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "SearchJudgmentsTool",
+      "connection": true,
+      "operation": "searching judgments"
+    },
+    {
+      "display_name": "SearchExperimentsTool",
+      "description": "Searches experiments in the OpenSearch Search Relevance plugin using OpenSearch query DSL.Accepts a full query DSL body to filter, sort, and paginate results. Returns all experiments when called without a query body.",
+      "input_schema": {
+        "description": "Arguments for the SearchExperimentsTool.",
+        "examples": [
+          {},
+          {
+            "query_body": {
+              "query": {
+                "match_all": {}
+              },
+              "size": 20
+            }
+          },
+          {
+            "query_body": {
+              "query": {
+                "match": {
+                  "name": "my-name"
+                }
+              }
+            }
+          }
+        ],
+        "properties": {
+          "query_body": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "OpenSearch query DSL body to filter, sort, and paginate results. Defaults to {\"query\": {\"match_all\": {}}} if not provided. Example: {\"query\": {\"match\": {\"name\": \"my-config\"}}, \"size\": 20}",
+            "title": "Query Body"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name"
+        ],
+        "title": "SearchExperimentsArgs",
+        "type": "object"
+      },
+      "min_version": "3.5.0",
+      "http_methods": "GET, POST",
+      "annotations": {
+        "title": "Search Experiments",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "SearchExperimentsTool",
+      "connection": true,
+      "operation": "searching experiments"
+    },
+    {
+      "display_name": "GenericOpenSearchApiTool",
+      "description": "A flexible tool for calling any OpenSearch API endpoint. Supports all HTTP methods with custom paths, query parameters, request bodies, and headers. Use this when you need to access OpenSearch APIs that don't have dedicated tools, or when you need more control over the request. Leverages your knowledge of OpenSearch API documentation to construct appropriate requests.",
+      "input_schema": {
+        "description": "Arguments for the generic OpenSearch API tool.",
+        "examples": [
+          {
+            "method": "GET",
+            "path": "/_search",
+            "query_params": {
+              "from": 0,
+              "size": 10
+            }
+          },
+          {
+            "method": "GET",
+            "path": "/_cat/indices",
+            "query_params": {
+              "format": "json",
+              "v": true
+            }
+          },
+          {
+            "body": {
+              "content": "This is a test",
+              "title": "Test Document"
+            },
+            "method": "POST",
+            "path": "/my_index/_doc"
+          },
+          {
+            "body": {
+              "query": {
+                "match": {
+                  "title": "search term"
+                }
+              }
+            },
+            "method": "POST",
+            "path": "/my_index/_search"
+          },
+          {
+            "method": "GET",
+            "path": "/_cluster/health"
+          }
+        ],
+        "properties": {
+          "path": {
+            "description": "The API endpoint path (e.g., \"/_search\", \"/_cat/indices\", \"/my_index/_doc/1\"). Should start with \"/\".",
+            "title": "Path",
+            "type": "string"
+          },
+          "method": {
+            "default": "GET",
+            "description": "HTTP method to use (GET, POST, PUT, DELETE, HEAD, PATCH)",
+            "title": "Method",
+            "type": "string"
+          },
+          "query_params": {
+            "anyOf": [
+              {
+                "additionalProperties": true,
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Query parameters to include in the request URL as key-value pairs",
+            "title": "Query Params"
+          },
+          "body": {
+            "anyOf": [
+              {},
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Request body for GET/POST/PUT/PATCH/DELETE requests. Can be a JSON object, string, or None",
+            "title": "Body"
+          },
+          "headers": {
+            "anyOf": [
+              {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Additional HTTP headers to include in the request",
+            "title": "Headers"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "path"
+        ],
+        "title": "GenericOpenSearchApiArgs",
+        "type": "object"
+      },
+      "min_version": "1.0.0",
+      "http_methods": "GET, POST, PUT, DELETE, HEAD, PATCH",
+      "annotations": {
+        "title": "Call OpenSearch API",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "key": "GenericOpenSearchApiTool",
+      "connection": true,
+      "operation": "validating request"
+    },
+    {
+      "display_name": "CreateSearchConfigurationTool",
+      "description": "Creates a new search configuration in OpenSearch using the Search Relevance plugin. The query must be an OpenSearch DSL JSON string with %SearchText% as the search placeholder.",
+      "input_schema": {
+        "description": "Arguments for the CreateSearchConfigurationTool.",
+        "examples": [
+          {
+            "index": "my-index",
+            "name": "my-config",
+            "query": "{\"query\":{\"match\":{\"title\":\"%SearchText%\"}}}"
+          }
+        ],
+        "properties": {
+          "name": {
+            "description": "Name of the search configuration",
+            "title": "Name",
+            "type": "string"
+          },
+          "index": {
+            "description": "The index to search",
+            "title": "Index",
+            "type": "string"
+          },
+          "query": {
+            "description": "The search query in OpenSearch DSL format, provided as a JSON string. Use %SearchText% as a placeholder for the search term, e.g. '{\"query\":{\"match\":{\"title\":\"%SearchText%\"}}}'",
+            "title": "Query",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "name",
+          "index",
+          "query"
+        ],
+        "title": "CreateSearchConfigurationArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "PUT",
+      "annotations": {
+        "title": "Create Search Configuration",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "key": "CreateSearchConfigurationTool",
+      "connection": true,
+      "operation": "creating search configuration"
+    },
+    {
+      "display_name": "GetSearchConfigurationTool",
+      "description": "Retrieves a specific search configuration by ID from OpenSearch using the Search Relevance plugin.",
+      "input_schema": {
+        "description": "Arguments for the GetSearchConfigurationTool.",
+        "examples": [
+          {
+            "search_configuration_id": "abc123"
+          }
+        ],
+        "properties": {
+          "search_configuration_id": {
+            "description": "ID of the search configuration to retrieve",
+            "title": "Search Configuration Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "search_configuration_id"
+        ],
+        "title": "GetSearchConfigurationArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Search Configuration",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetSearchConfigurationTool",
+      "connection": true,
+      "operation": "retrieving search configuration"
+    },
+    {
+      "display_name": "DeleteSearchConfigurationTool",
+      "description": "Deletes a search configuration by ID from OpenSearch using the Search Relevance plugin.",
+      "input_schema": {
+        "description": "Arguments for the DeleteSearchConfigurationTool.",
+        "examples": [
+          {
+            "search_configuration_id": "abc123"
+          }
+        ],
+        "properties": {
+          "search_configuration_id": {
+            "description": "ID of the search configuration to delete",
+            "title": "Search Configuration Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "search_configuration_id"
+        ],
+        "title": "DeleteSearchConfigurationArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "DELETE",
+      "annotations": {
+        "title": "Delete Search Configuration",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "DeleteSearchConfigurationTool",
+      "connection": true,
+      "operation": "deleting search configuration"
+    },
+    {
+      "display_name": "GetJudgmentListTool",
+      "description": "Retrieves a specific judgment list by ID from OpenSearch using the Search Relevance plugin.",
+      "input_schema": {
+        "description": "Arguments for the GetJudgmentListTool.",
+        "examples": [
+          {
+            "judgment_id": "abc123"
+          }
+        ],
+        "properties": {
+          "judgment_id": {
+            "description": "ID of the judgment list to retrieve",
+            "title": "Judgment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "judgment_id"
+        ],
+        "title": "GetJudgmentListArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "GET",
+      "annotations": {
+        "title": "Get Judgment List",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "GetJudgmentListTool",
+      "connection": true,
+      "operation": "retrieving judgment list"
+    },
+    {
+      "display_name": "CreateJudgmentListTool",
+      "description": "Creates a judgment list with manual relevance ratings in OpenSearch using the Search Relevance plugin. Accepts a JSON array of query-ratings objects with docId and numeric rating (0–3) per document.",
+      "input_schema": {
+        "description": "Arguments for the CreateJudgmentListTool.",
+        "examples": [
+          {
+            "judgment_ratings": "[{\"query\": \"laptop\", \"ratings\": [{\"docId\": \"doc1\", \"rating\": 3}, {\"docId\": \"doc2\", \"rating\": 1}]}]",
+            "name": "my-judgments"
+          },
+          {
+            "description": "Manual relevance judgments for product search",
+            "judgment_ratings": "[{\"query\": \"wireless headphones\", \"ratings\": [{\"docId\": \"prod-001\", \"rating\": 3}, {\"docId\": \"prod-002\", \"rating\": 2}]}, {\"query\": \"4k monitor\", \"ratings\": [{\"docId\": \"prod-010\", \"rating\": 3}]}]",
+            "name": "product-judgments"
+          }
+        ],
+        "properties": {
+          "name": {
+            "description": "Name of the judgment list",
+            "title": "Name",
+            "type": "string"
+          },
+          "judgment_ratings": {
+            "description": "JSON array of query-ratings objects. Each object must have \"query\" (string) and \"ratings\" (array of {\"docId\": string, \"rating\": number}). Example: [{\"query\": \"laptop\", \"ratings\": [{\"docId\": \"doc1\", \"rating\": 3}, {\"docId\": \"doc2\", \"rating\": 1}]}]",
+            "title": "Judgment Ratings",
+            "type": "string"
+          },
+          "description": {
+            "default": "",
+            "description": "Optional description of the judgment list",
+            "title": "Description",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "name",
+          "judgment_ratings"
+        ],
+        "title": "CreateJudgmentListArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "PUT",
+      "annotations": {
+        "title": "Create Judgment List",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "key": "CreateJudgmentListTool",
+      "connection": true,
+      "operation": "creating judgment list"
+    },
+    {
+      "display_name": "CreateUBIJudgmentListTool",
+      "description": "Creates a judgment list by mining relevance signals from User Behavior Insights (UBI) click data stored in OpenSearch. Requires UBI indices to be populated.",
+      "input_schema": {
+        "description": "Arguments for the CreateUBIJudgmentListTool.",
+        "examples": [
+          {
+            "click_model": "coec",
+            "name": "ubi-judgments"
+          },
+          {
+            "click_model": "coec",
+            "end_date": "2024-03-31",
+            "max_rank": 20,
+            "name": "ubi-judgments-q1",
+            "start_date": "2024-01-01"
+          }
+        ],
+        "properties": {
+          "name": {
+            "description": "Name of the judgment list",
+            "title": "Name",
+            "type": "string"
+          },
+          "click_model": {
+            "description": "Click model used to derive relevance from UBI click data. Common value: \"coec\" (Clicks Over Expected Clicks)",
+            "title": "Click Model",
+            "type": "string"
+          },
+          "max_rank": {
+            "default": 20,
+            "description": "Maximum rank position to consider when computing click signals (default: 20)",
+            "minimum": 1,
+            "title": "Max Rank",
+            "type": "integer"
+          },
+          "start_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Start date for UBI event filtering in ISO format (YYYY-MM-DD)",
+            "title": "Start Date"
+          },
+          "end_date": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "End date for UBI event filtering in ISO format (YYYY-MM-DD)",
+            "title": "End Date"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "name",
+          "click_model"
+        ],
+        "title": "CreateUBIJudgmentListArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "PUT",
+      "annotations": {
+        "title": "Create UBI Judgment List",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      },
+      "key": "CreateUBIJudgmentListTool",
+      "connection": true,
+      "operation": "creating UBI judgment"
+    },
+    {
+      "display_name": "DeleteJudgmentListTool",
+      "description": "Deletes a judgment list by ID from OpenSearch using the Search Relevance plugin.",
+      "input_schema": {
+        "description": "Arguments for the DeleteJudgmentListTool.",
+        "examples": [
+          {
+            "judgment_id": "abc123"
+          }
+        ],
+        "properties": {
+          "judgment_id": {
+            "description": "ID of the judgment list to delete",
+            "title": "Judgment Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "judgment_id"
+        ],
+        "title": "DeleteJudgmentListArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "DELETE",
+      "annotations": {
+        "title": "Delete Judgment List",
+        "readOnlyHint": false,
+        "destructiveHint": true,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "DeleteJudgmentListTool",
+      "connection": true,
+      "operation": "deleting judgment list"
+    },
+    {
+      "display_name": "CreateLLMJudgmentListTool",
+      "description": "Creates a judgment list using an LLM model configured in OpenSearch ML Commons. For each query in the specified query set, the top k documents are retrieved via the search configuration and rated by the LLM for relevance.",
+      "input_schema": {
+        "description": "Arguments for the CreateLLMJudgmentListTool.",
+        "examples": [
+          {
+            "model_id": "N8AE1osB0jLkkocYjz7D",
+            "name": "llm-judgments",
+            "query_set_id": "5f0115ad-94b9-403a-912f-3e762870ccf6",
+            "search_configuration_id": "2f90d4fd-bd5e-450f-95bb-eabe4a740bd1",
+            "size": 5
+          },
+          {
+            "context_fields": "[\"title\", \"description\"]",
+            "model_id": "N8AE1osB0jLkkocYjz7D",
+            "name": "llm-judgments-with-context",
+            "query_set_id": "5f0115ad-94b9-403a-912f-3e762870ccf6",
+            "search_configuration_id": "2f90d4fd-bd5e-450f-95bb-eabe4a740bd1",
+            "size": 10
+          }
+        ],
+        "properties": {
+          "name": {
+            "description": "Name of the judgment list",
+            "title": "Name",
+            "type": "string"
+          },
+          "query_set_id": {
+            "description": "ID of the query set to use for generating judgments",
+            "title": "Query Set Id",
+            "type": "string"
+          },
+          "search_configuration_id": {
+            "description": "ID of the search configuration that defines how documents are retrieved",
+            "title": "Search Configuration Id",
+            "type": "string"
+          },
+          "model_id": {
+            "description": "ID of the ML Commons model connector used to generate LLM relevance ratings",
+            "title": "Model Id",
+            "type": "string"
+          },
+          "size": {
+            "default": 5,
+            "description": "Number of top documents to retrieve per query for rating (default: 5)",
+            "minimum": 1,
+            "title": "Size",
+            "type": "integer"
+          },
+          "context_fields": {
+            "default": "[]",
+            "description": "JSON array of document field names to include as context for the LLM, e.g. [\"title\", \"description\"]. Defaults to all fields.",
+            "title": "Context Fields",
+            "type": "string"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "name",
+          "query_set_id",
+          "search_configuration_id",
+          "model_id"
+        ],
+        "title": "CreateLLMJudgmentListArgs",
+        "type": "object"
+      },
+      "min_version": "3.1.0",
+      "http_methods": "PUT",
+      "annotations": {
+        "title": "Create LLM Judgment List",
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": true
+      },
+      "key": "CreateLLMJudgmentListTool",
+      "connection": true,
+      "operation": "creating LLM judgment list"
+    },
+    {
+      "display_name": "PPLQueryTool",
+      "description": "Executes a PPL (Piped Processing Language) query against OpenSearch. PPL provides a pipe-based syntax for querying data: source=<index> | <command> | <command>. Supports filtering (where), aggregation (stats), sorting (sort), deduplication (dedup), field selection (fields), and more. Useful for log analytics and exploratory data analysis. By default the number of returned rows is capped by appending a \"| head <size>\" stage (size defaults to 10, max 100). For aggregation queries (e.g. \"... | stats count() by field\"), set size to 0 so no \"| head\" stage is appended and all aggregated rows are returned.",
+      "input_schema": {
+        "description": "Arguments for the PplQueryTool.",
+        "properties": {
+          "query": {
+            "description": "The PPL (Piped Processing Language) query to execute. PPL uses a pipe syntax: source=<index> | <command> | <command>. Examples: \"source=my_index | where status=200 | stats count() by host\", \"source=logs-* | where timestamp > '2024-01-01' | sort - timestamp | head 20\"",
+            "title": "Query",
+            "type": "string"
+          },
+          "format": {
+            "default": "jdbc",
+            "description": "Response format: \"jdbc\" (default, tabular JSON with schema+datarows), \"csv\", or \"raw\" (pipe-delimited text).",
+            "title": "Format",
+            "type": "string"
+          },
+          "size": {
+            "default": 10,
+            "description": "Maximum number of rows to return. Enforced by appending a \"| head <size>\" stage to the query. The maximum allowed value is 100, unless overridden by configuration. Set size to 0 for aggregation queries (e.g. \"... | stats count() by field\") to return all result rows without appending a \"| head\" stage.",
+            "minimum": 0,
+            "title": "Size",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "opensearch_cluster_name",
+          "query"
+        ],
+        "title": "PplQueryArgs",
+        "type": "object"
+      },
+      "min_version": "2.0.0",
+      "http_methods": "POST",
+      "bypass_write_filter": true,
+      "annotations": {
+        "title": "Run PPL Query",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "PPLQueryTool",
+      "connection": true,
+      "operation": "executing PPL query"
+    },
+    {
+      "display_name": "ListClustersTool",
+      "description": "Lists all available OpenSearch clusters configured in the server. Returns the cluster names that can be used with other tools.",
+      "input_schema": {
+        "description": "Arguments for the ListClustersTool. No parameters required.",
+        "properties": {},
+        "title": "ListClustersArgs",
+        "type": "object"
+      },
+      "http_methods": "GET",
+      "multi_only": true,
+      "annotations": {
+        "title": "List Clusters",
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "key": "ListClustersTool",
+      "operation": "listing clusters"
+    }
+  ]
+}

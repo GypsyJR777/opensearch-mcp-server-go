@@ -1,0 +1,754 @@
+{
+  "DataDistributionTool": {
+    "arguments": {
+      "index": "logs",
+      "selectionTimeRangeStart": "2025-01-02",
+      "selectionTimeRangeEnd": "2025-01-03",
+      "timeField": "ts"
+    },
+    "requests": [
+      "POST /logs/_search",
+      "GET /logs/_mapping"
+    ],
+    "prefix": "DataDistributionTool result:",
+    "body": {
+      "query": {
+        "bool": {
+          "must": [
+            {
+              "range": {
+                "ts": {
+                  "gte": "2025-01-02T00:00:00.000Z",
+                  "lte": "2025-01-03T00:00:00.000Z",
+                  "format": "strict_date_optional_time||epoch_millis"
+                }
+              }
+            }
+          ]
+        }
+      },
+      "size": 1000,
+      "_source": true
+    }
+  },
+  "LogPatternAnalysisTool": {
+    "arguments": {
+      "index": "logs",
+      "logFieldName": "field",
+      "selectionTimeRangeStart": "2025-01-02",
+      "selectionTimeRangeEnd": "2025-01-03",
+      "timeField": "ts"
+    },
+    "requests": [
+      "POST /_plugins/_ppl"
+    ],
+    "prefix": "LogPatternAnalysisTool result:"
+  },
+  "MetricChangeAnalysisTool": {
+    "arguments": {
+      "index": "logs",
+      "selectionTimeRangeStart": "2025-01-02",
+      "selectionTimeRangeEnd": "2025-01-03",
+      "timeField": "ts",
+      "baselineTimeRangeStart": "2025-01-01",
+      "baselineTimeRangeEnd": "2025-01-02"
+    },
+    "requests": [
+      "GET /logs/_mapping",
+      "POST /logs/_count",
+      "POST /logs/_count",
+      "POST /logs/_search",
+      "POST /logs/_search"
+    ],
+    "prefix": "MetricChangeAnalysisTool result:"
+  },
+  "CreateAgenticMemorySessionTool": {
+    "arguments": {
+      "memory_container_id": "SdjmmpgBOh0h20Y9kWuN",
+      "metadata": {
+        "key1": "value1"
+      },
+      "session_id": "abc123"
+    },
+    "requests": [
+      "POST /_plugins/_ml/memory_containers/SdjmmpgBOh0h20Y9kWuN/memories/sessions"
+    ],
+    "prefix": "Session created:",
+    "body": {
+      "session_id": "abc123",
+      "metadata": {
+        "key1": "value1"
+      }
+    }
+  },
+  "AddAgenticMemoriesTool": {
+    "arguments": {
+      "infer": true,
+      "memory_container_id": "SdjmmpgBOh0h20Y9kWuN",
+      "messages": [
+        {
+          "content": [
+            {
+              "text": "I'm Bob, I really like swimming.",
+              "type": "text"
+            }
+          ],
+          "role": "user"
+        },
+        {
+          "content": [
+            {
+              "text": "Cool, nice. Hope you enjoy your life.",
+              "type": "text"
+            }
+          ],
+          "role": "assistant"
+        }
+      ],
+      "metadata": {
+        "branch": {
+          "branch_name": "high",
+          "root_event_id": "228nadfs879mtgk"
+        },
+        "status": "checkpoint"
+      },
+      "namespace": {
+        "user_id": "bob"
+      },
+      "payload_type": "conversational",
+      "tags": {
+        "topic": "personal info"
+      }
+    },
+    "requests": [
+      "POST /_plugins/_ml/memory_containers/SdjmmpgBOh0h20Y9kWuN/memories"
+    ],
+    "prefix": "Memories added:",
+    "body": {
+      "messages": [
+        {
+          "role": "user",
+          "content": [
+            {
+              "text": "I'm Bob, I really like swimming.",
+              "type": "text"
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": [
+            {
+              "text": "Cool, nice. Hope you enjoy your life.",
+              "type": "text"
+            }
+          ]
+        }
+      ],
+      "payload_type": "conversational",
+      "namespace": {
+        "user_id": "bob"
+      },
+      "metadata": {
+        "branch": {
+          "branch_name": "high",
+          "root_event_id": "228nadfs879mtgk"
+        },
+        "status": "checkpoint"
+      },
+      "tags": {
+        "topic": "personal info"
+      },
+      "infer": true
+    }
+  },
+  "GetAgenticMemoryTool": {
+    "arguments": {
+      "id": "XyEuiJkBeh2gPPwzjYWM",
+      "memory_container_id": "HudqiJkB1SltqOcZusVU",
+      "type": "working"
+    },
+    "requests": [
+      "GET /_plugins/_ml/memory_containers/HudqiJkB1SltqOcZusVU/memories/working/XyEuiJkBeh2gPPwzjYWM"
+    ],
+    "prefix": "Memory XyEuiJkBeh2gPPwzjYWM (working):"
+  },
+  "UpdateAgenticMemoryTool": {
+    "arguments": {
+      "additional_info": {
+        "key1": "value1",
+        "last_activity": "2025-09-15T17:30:00Z"
+      },
+      "id": "N2CDipkB2Mtr6INFFcX8",
+      "memory_container_id": "HudqiJkB1SltqOcZusVU",
+      "type": "sessions"
+    },
+    "requests": [
+      "PUT /_plugins/_ml/memory_containers/HudqiJkB1SltqOcZusVU/memories/sessions/N2CDipkB2Mtr6INFFcX8"
+    ],
+    "prefix": "Memory updated:",
+    "body": {
+      "additional_info": {
+        "key1": "value1",
+        "last_activity": "2025-09-15T17:30:00Z"
+      }
+    }
+  },
+  "DeleteAgenticMemoryByIDTool": {
+    "arguments": {
+      "id": "XyEuiJkBeh2gPPwzjYWM",
+      "memory_container_id": "HudqiJkB1SltqOcZusVU",
+      "type": "working"
+    },
+    "requests": [
+      "DELETE /_plugins/_ml/memory_containers/HudqiJkB1SltqOcZusVU/memories/working/XyEuiJkBeh2gPPwzjYWM"
+    ],
+    "prefix": "Memory deleted:"
+  },
+  "DeleteAgenticMemoryByQueryTool": {
+    "arguments": {
+      "memory_container_id": "HudqiJkB1SltqOcZusVU",
+      "query": {
+        "match": {
+          "owner_id": "admin"
+        }
+      },
+      "type": "working"
+    },
+    "requests": [
+      "POST /_plugins/_ml/memory_containers/HudqiJkB1SltqOcZusVU/memories/working/_delete_by_query"
+    ],
+    "prefix": "Memories deleted by query:",
+    "body": {
+      "query": {
+        "match": {
+          "owner_id": "admin"
+        }
+      }
+    }
+  },
+  "SearchAgenticMemoryTool": {
+    "arguments": {
+      "memory_container_id": "HudqiJkB1SltqOcZusVU",
+      "query": {
+        "match_all": {}
+      },
+      "sort": [
+        {
+          "created_time": {
+            "order": "desc"
+          }
+        }
+      ],
+      "type": "sessions"
+    },
+    "requests": [
+      "GET /_plugins/_ml/memory_containers/HudqiJkB1SltqOcZusVU/memories/sessions/_search"
+    ],
+    "prefix": "Search results (sessions):",
+    "body": {
+      "query": {
+        "match_all": {}
+      },
+      "sort": [
+        {
+          "created_time": {
+            "order": "desc"
+          }
+        }
+      ]
+    }
+  },
+  "SaveMemoryTool": {
+    "arguments": {
+      "memory": "User prefers vegetarian food and is allergic to nuts",
+      "tags": "preference,dietary",
+      "user_id": "user-123"
+    },
+    "requests": [
+      "HEAD /agent-memory",
+      "POST /agent-memory/_doc"
+    ],
+    "prefix": "Memory saved (id: unknown):"
+  },
+  "SearchMemoryTool": {
+    "arguments": {
+      "query": "dietary preferences",
+      "user_id": "user-123"
+    },
+    "requests": [
+      "HEAD /agent-memory",
+      "POST /agent-memory/_search"
+    ],
+    "prefix": "Found 1 matching memories:"
+  },
+  "DeleteMemoryTool": {
+    "arguments": {
+      "memory_id": "abc123xyz"
+    },
+    "requests": [
+      "DELETE /agent-memory/_doc/abc123xyz"
+    ],
+    "prefix": "Memory abc123xyz deleted (result: unknown)."
+  },
+  "ListIndexTool": {
+    "arguments": {},
+    "requests": [
+      "GET /_cat/indices"
+    ],
+    "prefix": "All indices information:"
+  },
+  "IndexMappingTool": {
+    "arguments": {
+      "index": "logs"
+    },
+    "requests": [
+      "GET /logs/_mapping"
+    ],
+    "prefix": "Mapping for logs:"
+  },
+  "SearchIndexTool": {
+    "arguments": {
+      "index": "logs",
+      "query_dsl": {}
+    },
+    "requests": [
+      "POST /logs/_search"
+    ],
+    "prefix": "Search results from logs (JSON format):",
+    "body": {
+      "size": 10
+    }
+  },
+  "GetShardsTool": {
+    "arguments": {
+      "index": "logs"
+    },
+    "requests": [
+      "GET /_cat/shards/logs"
+    ],
+    "prefix": "index | shard | prirep | state | docs | store | ip | node"
+  },
+  "GetClusterStateTool": {
+    "arguments": {
+      "index": "my_index",
+      "metric": "nodes"
+    },
+    "requests": [
+      "GET /_cluster/state/nodes/my_index"
+    ],
+    "prefix": "Cluster state information for metric: nodes, filtered by index: my_index:"
+  },
+  "GetSegmentsTool": {
+    "arguments": {
+      "index": "my_index"
+    },
+    "requests": [
+      "GET /_cat/segments/my_index"
+    ],
+    "prefix": "Segment information for index: my_index:"
+  },
+  "CatNodesTool": {
+    "arguments": {
+      "metrics": "name,ip,heap.percent,cpu,load_1m"
+    },
+    "requests": [
+      "GET /_cat/nodes"
+    ],
+    "prefix": "Node information for the cluster (metrics: name,ip,heap.percent,cpu,load_1m):"
+  },
+  "GetIndexInfoTool": {
+    "arguments": {
+      "index": "my_index"
+    },
+    "requests": [
+      "GET /my_index"
+    ],
+    "prefix": "Detailed information for index: my_index:"
+  },
+  "GetIndexStatsTool": {
+    "arguments": {
+      "index": "my_index"
+    },
+    "requests": [
+      "GET /my_index/_stats"
+    ],
+    "prefix": "Statistics for index: my_index:"
+  },
+  "GetQueryInsightsTool": {
+    "arguments": {},
+    "requests": [
+      "GET /_insights/top_queries"
+    ],
+    "prefix": "Query insights from /_insights/top_queries endpoint:"
+  },
+  "GetNodesHotThreadsTool": {
+    "arguments": {},
+    "requests": [
+      "GET /_nodes/hot_threads"
+    ],
+    "prefix": "Hot threads information from /_nodes/hot_threads endpoint:"
+  },
+  "GetAllocationTool": {
+    "arguments": {},
+    "requests": [
+      "GET /_cat/allocation"
+    ],
+    "prefix": "Allocation information from /_cat/allocation endpoint:"
+  },
+  "GetLongRunningTasksTool": {
+    "arguments": {},
+    "requests": [
+      "GET /_cat/tasks"
+    ],
+    "prefix": "Top 1 long-running tasks sorted by running time:"
+  },
+  "GetNodesTool": {
+    "arguments": {},
+    "requests": [
+      "GET /_nodes"
+    ],
+    "prefix": "Detailed node information for all nodes:"
+  },
+  "GetQuerySetTool": {
+    "arguments": {
+      "query_set_id": "my-query-set-id"
+    },
+    "requests": [
+      "GET /_plugins/_search_relevance/query_sets/my-query-set-id"
+    ],
+    "prefix": "Query set my-query-set-id:"
+  },
+  "CreateQuerySetTool": {
+    "arguments": {
+      "description": "Sample product search queries",
+      "name": "my-query-set",
+      "queries": "[\"laptop\", \"wireless headphones\", \"4k monitor\"]"
+    },
+    "requests": [
+      "PUT /_plugins/_search_relevance/query_sets"
+    ],
+    "prefix": "Query set created:",
+    "body": {
+      "name": "my-query-set",
+      "description": "Sample product search queries",
+      "sampling": "manual",
+      "querySetQueries": [
+        {
+          "queryText": "laptop"
+        },
+        {
+          "queryText": "wireless headphones"
+        },
+        {
+          "queryText": "4k monitor"
+        }
+      ]
+    }
+  },
+  "SampleQuerySetTool": {
+    "arguments": {
+      "name": "top-queries",
+      "query_set_size": 20
+    },
+    "requests": [
+      "POST /_plugins/_search_relevance/query_sets"
+    ],
+    "prefix": "Query set sampled:",
+    "body": {
+      "name": "top-queries",
+      "description": "Query set: top-queries (topn, size=20)",
+      "sampling": "topn",
+      "querySetSize": 20
+    }
+  },
+  "DeleteQuerySetTool": {
+    "arguments": {
+      "query_set_id": "my-query-set-id"
+    },
+    "requests": [
+      "DELETE /_plugins/_search_relevance/query_sets/my-query-set-id"
+    ],
+    "prefix": "Query set my-query-set-id deleted:"
+  },
+  "GetExperimentTool": {
+    "arguments": {
+      "experiment_id": "abc123"
+    },
+    "requests": [
+      "GET /_plugins/_search_relevance/experiments/abc123"
+    ],
+    "prefix": "Experiment abc123:"
+  },
+  "CreateExperimentTool": {
+    "arguments": {
+      "experiment_type": "PAIRWISE_COMPARISON",
+      "query_set_id": "qs-123",
+      "search_configuration_ids": "[\"config-1\", \"config-2\"]",
+      "size": 10
+    },
+    "requests": [
+      "PUT /_plugins/_search_relevance/experiments"
+    ],
+    "prefix": "Experiment created:",
+    "body": {
+      "querySetId": "qs-123",
+      "searchConfigurationList": [
+        "config-1",
+        "config-2"
+      ],
+      "size": 10,
+      "type": "PAIRWISE_COMPARISON"
+    }
+  },
+  "DeleteExperimentTool": {
+    "arguments": {
+      "experiment_id": "abc123"
+    },
+    "requests": [
+      "DELETE /_plugins/_search_relevance/experiments/abc123"
+    ],
+    "prefix": "Experiment abc123 deleted:"
+  },
+  "SearchQuerySetsTool": {
+    "arguments": {},
+    "requests": [
+      "POST /_plugins/_search_relevance/query_sets/_search"
+    ],
+    "prefix": "Query set search results:",
+    "body": {
+      "query": {
+        "match_all": {}
+      }
+    }
+  },
+  "SearchSearchConfigurationsTool": {
+    "arguments": {},
+    "requests": [
+      "POST /_plugins/_search_relevance/search_configurations/_search"
+    ],
+    "prefix": "Search configuration search results:",
+    "body": {
+      "query": {
+        "match_all": {}
+      }
+    }
+  },
+  "SearchJudgmentsTool": {
+    "arguments": {},
+    "requests": [
+      "POST /_plugins/_search_relevance/judgments/_search"
+    ],
+    "prefix": "Judgment search results:",
+    "body": {
+      "query": {
+        "match_all": {}
+      }
+    }
+  },
+  "SearchExperimentsTool": {
+    "arguments": {},
+    "requests": [
+      "POST /_plugins/_search_relevance/experiments/_search"
+    ],
+    "prefix": "Experiment search results:",
+    "body": {
+      "query": {
+        "match_all": {}
+      }
+    }
+  },
+  "GenericOpenSearchApiTool": {
+    "arguments": {
+      "method": "GET",
+      "path": "/_search",
+      "query_params": {
+        "from": 0,
+        "size": 10
+      }
+    },
+    "requests": [
+      "GET /_search"
+    ],
+    "prefix": "OpenSearch API Response (GET /_search) with query params: {'from': 0, 'size': 10}:"
+  },
+  "CreateSearchConfigurationTool": {
+    "arguments": {
+      "index": "my-index",
+      "name": "my-config",
+      "query": "{\"query\":{\"match\":{\"title\":\"%SearchText%\"}}}"
+    },
+    "requests": [
+      "PUT /_plugins/_search_relevance/search_configurations"
+    ],
+    "prefix": "Search configuration created:",
+    "body": {
+      "name": "my-config",
+      "index": "my-index",
+      "query": "{\"query\":{\"match\":{\"title\":\"%SearchText%\"}}}"
+    }
+  },
+  "GetSearchConfigurationTool": {
+    "arguments": {
+      "search_configuration_id": "abc123"
+    },
+    "requests": [
+      "GET /_plugins/_search_relevance/search_configurations/abc123"
+    ],
+    "prefix": "Search configuration abc123:"
+  },
+  "DeleteSearchConfigurationTool": {
+    "arguments": {
+      "search_configuration_id": "abc123"
+    },
+    "requests": [
+      "DELETE /_plugins/_search_relevance/search_configurations/abc123"
+    ],
+    "prefix": "Search configuration abc123 deleted:"
+  },
+  "GetJudgmentListTool": {
+    "arguments": {
+      "judgment_id": "abc123"
+    },
+    "requests": [
+      "GET /_plugins/_search_relevance/judgments/abc123"
+    ],
+    "prefix": "Judgment list: abc123:"
+  },
+  "CreateJudgmentListTool": {
+    "arguments": {
+      "judgment_ratings": "[{\"query\": \"laptop\", \"ratings\": [{\"docId\": \"doc1\", \"rating\": 3}, {\"docId\": \"doc2\", \"rating\": 1}]}]",
+      "name": "my-judgments"
+    },
+    "requests": [
+      "PUT /_plugins/_search_relevance/judgments"
+    ],
+    "prefix": "Judgment created:",
+    "body": {
+      "name": "my-judgments",
+      "type": "IMPORT_JUDGMENT",
+      "judgmentRatings": [
+        {
+          "query": "laptop",
+          "ratings": [
+            {
+              "docId": "doc1",
+              "rating": 3
+            },
+            {
+              "docId": "doc2",
+              "rating": 1
+            }
+          ]
+        }
+      ]
+    }
+  },
+  "CreateUBIJudgmentListTool": {
+    "arguments": {
+      "click_model": "coec",
+      "name": "ubi-judgments"
+    },
+    "requests": [
+      "PUT /_plugins/_search_relevance/judgments"
+    ],
+    "prefix": "UBI judgment created:",
+    "body": {
+      "name": "ubi-judgments",
+      "type": "UBI_JUDGMENT",
+      "clickModel": "coec",
+      "maxRank": 20
+    }
+  },
+  "DeleteJudgmentListTool": {
+    "arguments": {
+      "judgment_id": "abc123"
+    },
+    "requests": [
+      "DELETE /_plugins/_search_relevance/judgments/abc123"
+    ],
+    "prefix": "Judgment list abc123 deleted:"
+  },
+  "CreateLLMJudgmentListTool": {
+    "arguments": {
+      "model_id": "N8AE1osB0jLkkocYjz7D",
+      "name": "llm-judgments",
+      "query_set_id": "5f0115ad-94b9-403a-912f-3e762870ccf6",
+      "search_configuration_id": "2f90d4fd-bd5e-450f-95bb-eabe4a740bd1",
+      "size": 5
+    },
+    "requests": [
+      "PUT /_plugins/_search_relevance/judgments"
+    ],
+    "prefix": "LLM judgment list created:",
+    "body": {
+      "name": "llm-judgments",
+      "type": "LLM_JUDGMENT",
+      "querySetId": "5f0115ad-94b9-403a-912f-3e762870ccf6",
+      "searchConfigurationList": [
+        "2f90d4fd-bd5e-450f-95bb-eabe4a740bd1"
+      ],
+      "modelId": "N8AE1osB0jLkkocYjz7D",
+      "size": 5,
+      "contextFields": []
+    }
+  },
+  "PPLQueryTool": {
+    "arguments": {
+      "query": "field"
+    },
+    "requests": [
+      "POST /_plugins/_ppl"
+    ],
+    "prefix": "PPL query results:",
+    "body": {
+      "query": "field | head 10"
+    }
+  },
+  "ClusterHealthTool": {
+    "arguments": {},
+    "requests": [
+      "GET /_cluster/health"
+    ],
+    "prefix": "{\"ok\": true}"
+  },
+  "CountTool": {
+    "arguments": {},
+    "requests": [
+      "GET /_count"
+    ],
+    "prefix": "{\"count\": 1}"
+  },
+  "MsearchTool": {
+    "arguments": {
+      "body": [
+        {},
+        {}
+      ]
+    },
+    "requests": [
+      "GET /_msearch"
+    ],
+    "prefix": "{\"ok\": true}"
+  },
+  "ExplainTool": {
+    "arguments": {
+      "body": {
+        "query": {
+          "match_all": {}
+        }
+      },
+      "id": "field",
+      "index": "logs"
+    },
+    "requests": [
+      "GET /logs/_explain/field"
+    ],
+    "prefix": "{\"ok\": true}",
+    "body": {
+      "query": {
+        "match_all": {}
+      }
+    }
+  }
+}

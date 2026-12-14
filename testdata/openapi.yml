@@ -1,0 +1,28 @@
+paths:
+  /_cluster/health:
+    get: &health
+      x-operation-group: cluster.health
+      description: Returns health information.
+  /_cluster/health/{index}:
+    get: *health
+  /_count:
+    get: &count
+      x-operation-group: count
+      requestBody: {}
+    post: *count
+  /{index}/_count:
+    get: *count
+    post: *count
+  /_msearch:
+    get: &multi
+      x-operation-group: msearch
+      requestBody: {}
+    post: *multi
+  /{index}/_msearch:
+    get: *multi
+    post: *multi
+  /{index}/_explain/{id}:
+    get: &explain
+      x-operation-group: explain
+      requestBody: {}
+    post: *explain
