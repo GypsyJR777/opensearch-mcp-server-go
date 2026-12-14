@@ -1,21 +1,25 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package memory
 
 import (
 	"cmp"
+	"context"
 	"errors"
 	"fmt"
 	"net/url"
 	"slices"
 	"strings"
 	"time"
+
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/opensearch"
 )
 
-func validateMemory(key string, a object) error {
+func Validate(key string, a conv.Object) error {
 	if key == "AddAgenticMemoriesTool" {
-		kind := str(a["payload_type"])
+		kind := conv.String(a["payload_type"])
 		need, forbid := "messages", "structured_data"
 		if kind == "data" {
 			need, forbid = forbid, need
@@ -36,7 +40,7 @@ func validateMemory(key string, a object) error {
 		return errors.New("At least one content field (messages, structured_data, or binary_data) must be provided")
 	}
 	if key == "UpdateAgenticMemoryTool" {
-		kind := str(a["type"])
+		kind := conv.String(a["type"])
 		groups := map[string][]string{"working": {"messages", "structured_data", "binary_data"}, "long-term": {"memory"}, "sessions": {"summary", "agents", "additional_info"}}
 		for k, fields := range groups {
 			if k != kind {
@@ -57,8 +61,8 @@ func validateMemory(key string, a object) error {
 	return nil
 }
 
-func quote(v any) string { return strings.ReplaceAll(url.QueryEscape(str(v)), "+", "%20") }
-func agentic(c *client, key string, a object) (string, error) {
+func quote(v any) string { return strings.ReplaceAll(url.QueryEscape(conv.String(v)), "+", "%20") }
+func Agentic(c *opensearch.Client, key string, a conv.Object) (string, error) {
 	path := "/_plugins/_ml/memory_containers/" + quote(a["memory_container_id"]) + "/memories"
 	if a["type"] != nil {
 		path += "/" + quote(a["type"])
@@ -66,7 +70,7 @@ func agentic(c *client, key string, a object) (string, error) {
 	if a["id"] != nil {
 		path += "/" + quote(a["id"])
 	}
-	var body any = mapsWithout(a, "memory_container_id", "type", "id")
+	var body any = conv.Without(a, "memory_container_id", "type", "id")
 	var method, msg string
 	switch key {
 	case "CreateAgenticMemorySessionTool":
@@ -87,67 +91,67 @@ func agentic(c *client, key string, a object) (string, error) {
 		method, msg = "GET", fmt.Sprintf("Search results (%s)", a["type"])
 		path += "/_search"
 	}
-	v, err := c.request(method, path, nil, body)
-	return msg + ":\n" + jsonText(v), err
+	v, err := c.Request(method, path, nil, body)
+	return msg + ":\n" + conv.JSON(v), err
 }
 
 const recencyScript = "double relevance = _score;long now = params.now_ms;long created = doc['created_at'].value.toInstant().toEpochMilli();double ageHours = (now - created) / 3600000.0;double decay = Math.exp(-0.693 * Math.max(0, ageHours - params.offset_hours) / params.half_life_hours);return relevance * decay;"
 
-func memoryQuery(a, scope object, tags []string) object {
-	var filters []object
+func memoryQuery(a, scope conv.Object, tags []string) conv.Object {
+	var filters []conv.Object
 	for _, k := range []string{"user_id", "agent_id", "session_id"} {
 		if scope[k] != nil {
-			filters = append(filters, object{"term": object{k: scope[k]}})
+			filters = append(filters, conv.Object{"term": conv.Object{k: scope[k]}})
 		}
 	}
 	for _, tag := range tags {
-		filters = append(filters, object{"term": object{"tags": tag}})
+		filters = append(filters, conv.Object{"term": conv.Object{"tags": tag}})
 	}
-	all := strings.TrimSpace(str(a["query"]))
+	all := strings.TrimSpace(conv.String(a["query"]))
 	rank := all != "" && all != "*"
 	order := "created_at"
-	query := object{"match_all": object{}}
+	query := conv.Object{"match_all": conv.Object{}}
 	if rank {
-		query = object{"match": object{"memory_text": a["query"]}}
+		query = conv.Object{"match": conv.Object{"memory_text": a["query"]}}
 		order = "_score"
 	}
 	if len(filters) > 0 {
-		query = object{"bool": object{"must": query, "filter": filters}}
+		query = conv.Object{"bool": conv.Object{"must": query, "filter": filters}}
 	}
 	if rank {
-		params := object{"now_ms": time.Now().UnixMilli(), "offset_hours": 24, "half_life_hours": 168}
+		params := conv.Object{"now_ms": time.Now().UnixMilli(), "offset_hours": 24, "half_life_hours": 168}
 		for _, k := range []string{"offset_hours", "half_life_hours"} {
 			if v := a["recency_"+k]; v != nil {
 				params[k] = v
 			}
 		}
-		query = object{"script_score": object{"query": query, "script": object{"source": recencyScript, "lang": "painless", "params": params}}}
+		query = conv.Object{"script_score": conv.Object{"query": query, "script": conv.Object{"source": recencyScript, "lang": "painless", "params": params}}}
 	}
-	return object{"size": min(cmp.Or(integer(a["size"]), 10), 100), "sort": []object{{order: object{"order": "desc"}}}, "_source": true, "query": query}
+	return conv.Object{"size": min(cmp.Or(conv.Int(a["size"]), 10), 100), "sort": []conv.Object{{order: conv.Object{"order": "desc"}}}, "_source": true, "query": query}
 }
 
-func (s *app) memory(c *client, key string, a object) (string, error) {
-	index := cmp.Or(env("MEMORY_INDEX_NAME"), "agent-memory")
-	path := segment(index)
+func Execute(ctx context.Context, c *opensearch.Client, profile, key string, a conv.Object) (string, error) {
+	index := cmp.Or(conv.Env("MEMORY_INDEX_NAME"), "agent-memory")
+	path := opensearch.Segment(index)
 	if key == "DeleteMemoryTool" {
-		v, err := c.request("DELETE", path+"/_doc/"+quote(a["memory_id"]), nil, nil)
-		return fmt.Sprintf("Memory %s deleted (result: %s).", a["memory_id"], cmp.Or(str(get(v, "result")), "unknown")), err
+		v, err := c.Request("DELETE", path+"/_doc/"+quote(a["memory_id"]), nil, nil)
+		return fmt.Sprintf("Memory %s deleted (result: %s).", a["memory_id"], cmp.Or(conv.String(conv.Get(v, "result")), "unknown")), err
 	}
-	scope := object{}
+	scope := conv.Object{}
 	for _, k := range []string{"user_id", "agent_id", "session_id"} {
-		v := str(a[k])
+		v := conv.String(a[k])
 		if k != "session_id" && v == "" {
-			v = env("MEMORY_" + strings.ToUpper(k))
+			v = conv.Env("MEMORY_" + strings.ToUpper(k))
 		}
 		if v != "" {
 			scope[k] = v
 		}
 	}
-	tags := split(str(a["tags"]))
-	exists, err := c.request("HEAD", path, nil, nil)
+	tags := conv.Split(conv.String(a["tags"]))
+	exists, err := c.Request("HEAD", path, nil, nil)
 	if key == "SaveMemoryTool" {
 		if exists != true {
-			if err := s.createMemoryIndex(c, a, index); err != nil {
+			if err := createMemoryIndex(ctx, c, profile, a, index); err != nil {
 				return "", err
 			}
 		}
@@ -158,8 +162,8 @@ func (s *app) memory(c *client, key string, a object) (string, error) {
 		if len(tags) > 0 {
 			scope["tags"] = tags
 		}
-		v, err := c.request("POST", path+"/_doc", nil, scope)
-		return fmt.Sprintf("Memory saved (id: %s):\n\"%s\"", cmp.Or(str(get(v, "_id")), "unknown"), a["memory"]), err
+		v, err := c.Request("POST", path+"/_doc", nil, scope)
+		return fmt.Sprintf("Memory saved (id: %s):\n\"%s\"", cmp.Or(conv.String(conv.Get(v, "_id")), "unknown"), a["memory"]), err
 	}
 	if err != nil {
 		return "", err
@@ -167,22 +171,22 @@ func (s *app) memory(c *client, key string, a object) (string, error) {
 	if exists != true {
 		return "No memories found. The memory index has not been created yet. Use SaveMemoryTool to store your first memory.", nil
 	}
-	v, err := c.request("POST", path+"/_search", nil, memoryQuery(a, scope, tags))
+	v, err := c.Request("POST", path+"/_search", nil, memoryQuery(a, scope, tags))
 	if err != nil {
 		return "", err
 	}
-	var results []object
-	for _, hit := range list(get(v, "hits", "hits")) {
-		src := obj(get(hit, "_source"))
-		row := pick(src, "user_id", "agent_id", "session_id", "tags")
-		row["id"] = get(hit, "_id")
-		row["score"] = get(hit, "_score")
-		row["memory"] = str(src["memory_text"])
+	var results []conv.Object
+	for _, hit := range conv.List(conv.Get(v, "hits", "hits")) {
+		src := conv.Map(conv.Get(hit, "_source"))
+		row := conv.Pick(src, "user_id", "agent_id", "session_id", "tags")
+		row["id"] = conv.Get(hit, "_id")
+		row["score"] = conv.Get(hit, "_score")
+		row["memory"] = conv.String(src["memory_text"])
 		row["created_at"] = src["created_at"]
 		results = append(results, row)
 	}
 	if len(results) == 0 {
 		return "No matching memories found.", nil
 	}
-	return fmt.Sprintf("Found %d matching memories:\n%s", len(results), jsonText(results)), nil
+	return fmt.Sprintf("Found %d matching memories:\n%s", len(results), conv.JSON(results)), nil
 }

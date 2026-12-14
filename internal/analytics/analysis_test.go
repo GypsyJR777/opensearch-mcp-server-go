@@ -1,13 +1,18 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package analytics
 
 import (
 	"fmt"
 	"math"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/opensearch"
 )
 
 func TestTimeInputs(t *testing.T) {
@@ -25,7 +30,7 @@ func TestDistributionAndMetrics(t *testing.T) {
 	if logRatio(0, 0) != 0 || logRatio(100, 0) != 10 || logRatio(100, 50) != math.Log(2) || logRatio(50, 100) != math.Log(2) {
 		t.Fatal("incorrect log ratio")
 	}
-	dist := distributionFor([]object{{"a": object{"b": "ok"}}, {"a": object{"b": "ok"}}, {}}, "a.b")
+	dist := distributionFor([]conv.Object{{"a": conv.Object{"b": "ok"}}, {"a": conv.Object{"b": "ok"}}, {}}, "a.b")
 	if dist["ok"] != 2.0/3 {
 		t.Fatal(dist)
 	}
@@ -42,12 +47,12 @@ func TestDistributionAndMetrics(t *testing.T) {
 			t.Fatal(x)
 		}
 	}
-	p := analysis{field: "time", args: object{"dsl": `{"query":{"match":{"country":"DE"}}}`}}
+	p := analysis{field: "time", args: conv.Object{"dsl": `{"query":{"match":{"country":"DE"}}}`}}
 	q, err := p.query(window{"2025-01-01", "2025-01-02", "selection"})
-	if err != nil || len(list(get(q, "bool", "must"))) != 2 {
+	if err != nil || len(conv.List(conv.Get(q, "bool", "must"))) != 2 {
 		t.Fatal(q, err)
 	}
-	if err := p.noData(p.sel, object{"timestamp": "date"}); !strings.Contains(err.Error(), "timestamp") {
+	if err := p.noData(p.sel, conv.Object{"timestamp": "date"}); !strings.Contains(err.Error(), "timestamp") {
 		t.Fatal(err)
 	}
 }
@@ -67,7 +72,7 @@ func TestLogPatterns(t *testing.T) {
 	base := traces([]any{[]any{"a", "start"}, []any{"a", "end"}})
 	sel := traces([]any{[]any{"b", "start"}, []any{"b", "end"}, []any{"c", "panic"}, []any{"c", "panic"}})
 	v, err := compareTraces(base, sel)
-	if err != nil || get(v, "BASE", "a") != "start -> end" || get(v, "EXCEPTIONAL", "c") != "panic" || len(obj(v["EXCEPTIONAL"])) != 1 {
+	if err != nil || conv.Get(v, "BASE", "a") != "start -> end" || conv.Get(v, "EXCEPTIONAL", "c") != "panic" || len(conv.Map(v["EXCEPTIONAL"])) != 1 {
 		t.Fatal(v, err)
 	}
 	many := make([]trace, 1001)
@@ -80,34 +85,33 @@ func TestLogPatterns(t *testing.T) {
 	}
 }
 
-func TestValidation(t *testing.T) {
-	cleanEnv(t)
-	t.Setenv("OPENSEARCH_ENABLED_CATEGORIES", "agentic_memory,search_relevance,analytics")
-	t.Setenv("OPENSEARCH_MEMORY_CONTAINER_ID", "default")
-	s := testApp(t)
-	a, err := s.arguments(s.enabled["GetAgenticMemoryTool"], []byte(`{"type":"working","id":"abc"}`))
-	if err != nil || a["memory_container_id"] != "default" {
-		t.Fatal(a, err)
-	}
-	for _, tc := range []struct{ name, raw string }{
-		{"UpdateAgenticMemoryTool", `{"type":"working","id":"a","memory":"bad"}`},
-		{"UpdateAgenticMemoryTool", `{"type":"long-term","id":"a"}`},
-		{"AddAgenticMemoriesTool", `{"payload_type":"conversational"}`},
-		{"AddAgenticMemoriesTool", `{"payload_type":"data","messages":[],"structured_data":{}}`},
-		{"SampleQuerySetTool", `{"sampling":"wrong","name":"a"}`},
-		{"PPLQueryTool", `{"query":"foo","size":-1}`},
-		{"SearchIndexTool", `{"index":"logs"}`},
-	} {
-		if _, err := s.arguments(s.enabled[tc.name], []byte(tc.raw)); err == nil {
-			t.Error(tc)
+func TestSingleDistributionMatchesPython(t *testing.T) {
+	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/logs/_mapping":
+			fmt.Fprint(w, `{"logs":{"mappings":{"properties":{"count":{"type":"integer"},"latency":{"type":"float"}}}}}`)
+		case "/logs/_search":
+			var hits []string
+			for i := range 20 {
+				hits = append(hits, fmt.Sprintf(`{"_source":{"count":%d,"latency":%d.0}}`, i, i))
+			}
+			fmt.Fprintf(w, `{"hits":{"hits":[%s]}}`, strings.Join(hits, ","))
+		default:
+			http.NotFound(w, r)
 		}
+	}))
+	defer backend.Close()
+	cfg := opensearch.Config{Mode: "multi", Clusters: map[string]conv.Object{"logs": {"opensearch_url": backend.URL, "opensearch_no_auth": true}}}
+	c, err := cfg.Connect(t.Context(), conv.Object{"opensearch_cluster_name": "logs"}, nil)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for _, kind := range []string{"PAIRWISE_COMPARISON", "POINTWISE_EVALUATION", "HYBRID_OPTIMIZER"} {
-		if _, err := experiment(object{"experiment_type": kind, "search_configuration_ids": "[\"one\"]"}); err == nil {
-			t.Error(kind)
-		}
-	}
-	if _, err := generatedBody("invalid", false); err == nil {
-		t.Fatal("expected invalid body")
+	defer c.Close()
+	text, err := Execute(c, "DataDistributionTool", conv.Object{
+		"index": "logs", "queryType": "dsl", "timeField": "ts", "selectionTimeRangeStart": "2025-01-02", "selectionTimeRangeEnd": "2025-01-03",
+	})
+	// Grouped integer keys have zero divergence in the reference implementation.
+	if err != nil || strings.Contains(text, `"field":"count"`) || !strings.Contains(text, `"field":"latency"`) || strings.Count(text, `"baselinePercentage":null`) != 5 {
+		t.Fatal(text, err)
 	}
 }

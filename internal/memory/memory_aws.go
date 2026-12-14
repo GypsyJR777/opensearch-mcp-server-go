@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package memory
 
 import (
 	"cmp"
@@ -13,8 +13,11 @@ import (
 	"slices"
 	"strings"
 
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/opensearch"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
-	"github.com/aws/aws-sdk-go-v2/service/opensearch"
+	awsos "github.com/aws/aws-sdk-go-v2/service/opensearch"
 	osdoc "github.com/aws/aws-sdk-go-v2/service/opensearch/document"
 	aoss "github.com/aws/aws-sdk-go-v2/service/opensearchserverless"
 	"github.com/aws/aws-sdk-go-v2/service/opensearchserverless/document"
@@ -22,28 +25,28 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 )
 
-func memorySchema() object {
-	p := object{"memory_text": object{"type": "text", "semantic_enrichment": object{"status": "ENABLED", "language_options": "english"}}}
+func memorySchema() conv.Object {
+	p := conv.Object{"memory_text": conv.Object{"type": "text", "semantic_enrichment": conv.Object{"status": "ENABLED", "language_options": "english"}}}
 	for _, k := range []string{"user_id", "agent_id", "session_id", "tags"} {
-		p[k] = object{"type": "keyword"}
+		p[k] = conv.Object{"type": "keyword"}
 	}
 	for _, k := range []string{"created_at", "updated_at"} {
-		p[k] = object{"type": "date"}
+		p[k] = conv.Object{"type": "date"}
 	}
-	return object{"mappings": object{"properties": p}}
+	return conv.Object{"mappings": conv.Object{"properties": p}}
 }
 
-func (s *app) createMemoryIndex(c *client, a object, index string) error {
-	u, _ := url.Parse(c.base)
+func createMemoryIndex(ctx context.Context, c *opensearch.Client, profile string, a conv.Object, index string) error {
+	u, _ := url.Parse(c.Endpoint())
 	host := u.Hostname()
 	prefix, _, _ := strings.Cut(host, ".")
-	cfg, err := awsConfig(c.ctx, cmp.Or(str(a["aws_profile"]), s.profile, env("AWS_PROFILE")), cmp.Or(str(a["aws_region"]), env("AWS_REGION")))
+	cfg, err := opensearch.AWSConfig(ctx, cmp.Or(conv.String(a["aws_profile"]), profile, conv.Env("AWS_PROFILE")), cmp.Or(conv.String(a["aws_region"]), conv.Env("AWS_REGION")))
 	if err != nil {
 		return err
 	}
 	cfg.Region = cmp.Or(cfg.Region, "us-east-1")
-	if strings.HasSuffix(host, ".aoss.amazonaws.com") || c.service == "aoss" {
-		id := env("AWS_OPENSEARCH_COLLECTION_ID")
+	if strings.HasSuffix(host, ".aoss.amazonaws.com") || c.IsServerless() {
+		id := conv.Env("AWS_OPENSEARCH_COLLECTION_ID")
 		if id == "" && strings.HasSuffix(host, ".aoss.amazonaws.com") {
 			id = prefix
 		}
@@ -51,12 +54,12 @@ func (s *app) createMemoryIndex(c *client, a object, index string) error {
 			return errors.New("Cannot determine AOSS collection ID from OPENSEARCH_URL. Set AWS_OPENSEARCH_COLLECTION_ID environment variable.")
 		}
 		api := aoss.NewFromConfig(cfg)
-		if err := ensurePolicy(c.ctx, cfg, api, id, index); err != nil {
+		if err := ensurePolicy(ctx, cfg, api, id, index); err != nil {
 			return err
 		}
-		_, err = api.CreateIndex(c.ctx, &aoss.CreateIndexInput{Id: &id, IndexName: &index, IndexSchema: document.NewLazyDocument(memorySchema())})
+		_, err = api.CreateIndex(ctx, &aoss.CreateIndexInput{Id: &id, IndexName: &index, IndexSchema: document.NewLazyDocument(memorySchema())})
 	} else {
-		domain := env("AWS_OPENSEARCH_DOMAIN_NAME")
+		domain := conv.Env("AWS_OPENSEARCH_DOMAIN_NAME")
 		if domain == "" && strings.HasSuffix(host, ".es.amazonaws.com") {
 			domain = strings.TrimPrefix(prefix, "search-")
 			if i := strings.LastIndex(domain, "-"); i >= 0 && len(domain)-i > 10 {
@@ -66,7 +69,7 @@ func (s *app) createMemoryIndex(c *client, a object, index string) error {
 		if domain == "" {
 			return errors.New("Cannot determine OpenSearch domain name from OPENSEARCH_URL. Set AWS_OPENSEARCH_DOMAIN_NAME environment variable.")
 		}
-		_, err = opensearch.NewFromConfig(cfg).CreateIndex(c.ctx, &opensearch.CreateIndexInput{DomainName: &domain, IndexName: &index, IndexSchema: osdoc.NewLazyDocument(jsonText(memorySchema()))})
+		_, err = awsos.NewFromConfig(cfg).CreateIndex(ctx, &awsos.CreateIndexInput{DomainName: &domain, IndexName: &index, IndexSchema: osdoc.NewLazyDocument(conv.JSON(memorySchema()))})
 	}
 	if err != nil && (strings.Contains(err.Error(), "ConflictException") || strings.Contains(err.Error(), "ResourceAlreadyExistsException") || strings.Contains(strings.ToLower(err.Error()), "already exists")) {
 		return nil
@@ -95,27 +98,27 @@ func ensurePolicy(ctx context.Context, cfg aws.Config, api *aoss.Client, id, ind
 	policy, err := api.GetAccessPolicy(ctx, &aoss.GetAccessPolicyInput{Name: &name, Type: "data"})
 	if err == nil {
 		detail := policy.AccessPolicyDetail
-		var rules []object
+		var rules []conv.Object
 		if err := detail.Policy.UnmarshalSmithyDocument(&rules); err != nil {
 			return err
 		}
 		for _, rule := range rules {
-			principals := names(rule["Principal"])
+			principals := conv.Names(rule["Principal"])
 			if slices.Contains(principals, principal) {
 				return nil
 			}
 			rule["Principal"] = append(principals, principal)
 		}
-		_, err = api.UpdateAccessPolicy(ctx, &aoss.UpdateAccessPolicyInput{Name: &name, Type: "data", PolicyVersion: detail.PolicyVersion, Policy: aws.String(jsonText(rules))})
+		_, err = api.UpdateAccessPolicy(ctx, &aoss.UpdateAccessPolicyInput{Name: &name, Type: "data", PolicyVersion: detail.PolicyVersion, Policy: aws.String(conv.JSON(rules))})
 	} else {
 		var missing *types.ResourceNotFoundException
 		if errors.As(err, &missing) {
-			rules := []object{
+			rules := []conv.Object{
 				{"Resource": []string{"collection/" + collection}, "Permission": []string{"aoss:CreateCollectionItems", "aoss:DescribeCollectionItems"}, "ResourceType": "collection"},
 				{"Resource": []string{"index/" + collection + "/" + index}, "Permission": []string{"aoss:CreateIndex", "aoss:ReadDocument", "aoss:WriteDocument", "aoss:UpdateIndex", "aoss:DescribeIndex", "aoss:DeleteDocument"}, "ResourceType": "index"},
 			}
-			doc := []object{{"Rules": rules, "Principal": []string{principal}, "Description": "Auto-created by OpenSearch MCP server for agentic memory index"}}
-			_, err = api.CreateAccessPolicy(ctx, &aoss.CreateAccessPolicyInput{Name: &name, Type: "data", Policy: aws.String(jsonText(doc)), Description: aws.String("Data access policy for MCP agentic memory tools")})
+			doc := []conv.Object{{"Rules": rules, "Principal": []string{principal}, "Description": "Auto-created by OpenSearch MCP server for agentic memory index"}}
+			_, err = api.CreateAccessPolicy(ctx, &aoss.CreateAccessPolicyInput{Name: &name, Type: "data", Policy: aws.String(conv.JSON(doc)), Description: aws.String("Data access policy for MCP agentic memory tools")})
 		}
 	}
 	if err != nil {

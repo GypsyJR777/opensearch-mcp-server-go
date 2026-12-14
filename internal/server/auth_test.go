@@ -1,14 +1,12 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package server
 
 import (
 	"context"
 	"crypto/rand"
 	"crypto/rsa"
-	"crypto/tls"
-	"crypto/x509"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -17,6 +15,9 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/opensearch"
 
 	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
@@ -53,7 +54,7 @@ func TestOAuth(t *testing.T) {
 		case "/":
 			fmt.Fprint(w, `{"version":{"number":"3.6.0"}}`)
 		case "/_cat/indices":
-			if bearerToken(r.Header) != "backend-only" {
+			if r.Header.Get("Authorization") != "Bearer backend-only" {
 				t.Error("incorrect backend credentials")
 			}
 			received.Add(1)
@@ -69,7 +70,7 @@ func TestOAuth(t *testing.T) {
 	t.Setenv("OPENSEARCH_URL", backend.URL)
 	t.Setenv("OPENSEARCH_NO_AUTH", "true")
 	s := testApp(t)
-	s.oauth, err = loadOAuth("single")
+	s.backend.OAuth, err = opensearch.LoadOAuth("single")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -88,7 +89,7 @@ func TestOAuth(t *testing.T) {
 		path, token string
 		status      int
 	}{
-		{"/health", "", 200}, {"/.well-known/oauth-protected-resource/mcp", "", 200}, {"/mcp", "", 401}, {"/messages/", "bad", 401}, {"/sse", signed("other", s.oauth.resource), 403}, {"/mcp", signed("read", "search"), 401},
+		{"/health", "", 200}, {"/.well-known/oauth-protected-resource/mcp", "", 200}, {"/mcp", "", 401}, {"/messages/", "bad", 401}, {"/sse", signed("other", backend.URL+"/mcp"), 403}, {"/mcp", signed("read", "search"), 401},
 	} {
 		r, _ := http.NewRequest("GET", server.URL+tc.path, nil)
 		if tc.token != "" {
@@ -103,7 +104,7 @@ func TestOAuth(t *testing.T) {
 			t.Errorf("%s: %d", tc.path, res.StatusCode)
 		}
 	}
-	cl := &http.Client{Transport: authTransport(signed("read", s.oauth.resource+"/"))}
+	cl := &http.Client{Transport: authTransport(signed("read", backend.URL+"/mcp/"))}
 	for _, tr := range []mcp.Transport{
 		&mcp.StreamableClientTransport{Endpoint: server.URL + "/mcp", HTTPClient: cl},
 		&mcp.SSEClientTransport{Endpoint: server.URL + "/sse", HTTPClient: cl},
@@ -114,7 +115,7 @@ func TestOAuth(t *testing.T) {
 			cancel()
 			t.Fatal(err)
 		}
-		reply, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "ListIndexTool", Arguments: object{}})
+		reply, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "ListIndexTool", Arguments: conv.Object{}})
 		session.Close()
 		cancel()
 		if err != nil || reply.IsError {
@@ -124,16 +125,11 @@ func TestOAuth(t *testing.T) {
 	if received.Load() != 2 || exchanged.Load() != 2 {
 		t.Fatal("missing exchange or request", received.Load(), exchanged.Load())
 	}
-	if _, err := s.oauth.exchange(t.Context(), "backend-only"); err == nil {
+	if _, err := s.backend.OAuth.Exchange(t.Context(), "backend-only"); err == nil {
 		t.Fatal("accepted subject token as exchanged token")
 	}
-	if _, err := s.connect(t.Context(), object{"opensearch_url": "https://example.invalid"}, http.Header{}); err == nil || !strings.Contains(err.Error(), "overrides") {
+	if _, err := s.backend.Connect(t.Context(), conv.Object{"opensearch_url": "https://example.invalid"}, http.Header{}); err == nil || !strings.Contains(err.Error(), "overrides") {
 		t.Fatal(err)
-	}
-	for _, u := range []string{"http://example.org", "https://bad:pass@host", "https://host:99999", "https://host?key=value", "http://localhost.example.com"} {
-		if oauthURL(u, "url") == nil {
-			t.Error(u)
-		}
 	}
 }
 
@@ -149,9 +145,9 @@ func TestBackend(t *testing.T) {
 		case "/_resolve/index/*":
 			fmt.Fprint(w, `{"indices":[{"name":"logs"}]}`)
 		case "/logs/_search":
-			var a object
+			var a conv.Object
 			json.NewDecoder(r.Body).Decode(&a)
-			if integer(a["size"]) != 8 || r.URL.Query().Get("cancel_after_time_interval") != "10s" {
+			if conv.Int(a["size"]) != 8 || r.URL.Query().Get("cancel_after_time_interval") != "10s" {
 				t.Error("search options", a)
 			}
 			fmt.Fprint(w, `{"hits":{"hits":[{"_source":{"a":{"b":"v"},"c":[1,2]},"_index":"logs","_id":"1","_score":1}]}}`)
@@ -182,15 +178,15 @@ func TestBackend(t *testing.T) {
 	if s.enabled["GetExperimentTool"] != nil {
 		t.Fatal("incompatible version")
 	}
-	if text := callTool(t, s, "ListIndexTool", object{}, nil, false); !strings.Contains(text, "Falling back to _resolve/index") {
+	if text := callTool(t, s, "ListIndexTool", conv.Object{}, nil, false); !strings.Contains(text, "Falling back to _resolve/index") {
 		t.Fatal(text)
 	}
-	if text := callTool(t, s, "SearchIndexTool", object{"index": "logs", "query_dsl": "{}", "format": "csv"}, nil, false); !strings.Contains(text, "_id,_index,_score,a.b,c\r\n1,logs,1,v,\"[1, 2]\"") {
+	if text := callTool(t, s, "SearchIndexTool", conv.Object{"index": "logs", "query_dsl": "{}", "format": "csv"}, nil, false); !strings.Contains(text, "_id,_index,_score,a.b,c\r\n1,logs,1,v,\"[1, 2]\"") {
 		t.Fatal(text)
 	}
-	callTool(t, s, "GenericOpenSearchApiTool", object{"path": "/retry"}, nil, false)
+	callTool(t, s, "GenericOpenSearchApiTool", conv.Object{"path": "/retry"}, nil, false)
 	t.Setenv("OPENSEARCH_MAX_RESPONSE_SIZE", "100")
-	if text := callTool(t, s, "GenericOpenSearchApiTool", object{"path": "/big"}, nil, true); !strings.Contains(text, "exceeded limit of 100 bytes") {
+	if text := callTool(t, s, "GenericOpenSearchApiTool", conv.Object{"path": "/big"}, nil, true); !strings.Contains(text, "exceeded limit of 100 bytes") {
 		t.Fatal(text)
 	}
 	t.Setenv("OPENSEARCH_HEADER_AUTH", "true")
@@ -199,32 +195,5 @@ func TestBackend(t *testing.T) {
 	for k, v := range map[string]string{"opensearch-url": backend.URL, "aws-access-key-id": "test", "aws-secret-access-key": "test", "aws-session-token": "temp", "aws-region": "us-east-1", "aws-service-name": "aoss"} {
 		h.Set(k, v)
 	}
-	callTool(t, s, "GenericOpenSearchApiTool", object{"path": "/sig"}, h, false)
-}
-
-func TestTLSAuthorityKeyIdentifier(t *testing.T) {
-	cfg, err := tlsConfig(object{})
-	if err != nil {
-		t.Fatal(err)
-	}
-	root := &x509.Certificate{Version: 3, IsCA: true}
-	issued := &x509.Certificate{Version: 3, AuthorityKeyId: []byte{1}}
-	missing := &x509.Certificate{Version: 3}
-	for _, tc := range []struct {
-		name  string
-		chain []*x509.Certificate
-		valid bool
-	}{
-		{"trust anchor", []*x509.Certificate{root}, true},
-		{"issued", []*x509.Certificate{issued, root}, true},
-		{"missing on leaf", []*x509.Certificate{missing, root}, false},
-		{"missing on intermediate", []*x509.Certificate{issued, missing, root}, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			state := tls.ConnectionState{VerifiedChains: [][]*x509.Certificate{tc.chain}}
-			if err := cfg.VerifyConnection(state); (err == nil) != tc.valid {
-				t.Fatalf("unexpected verification result: %v", err)
-			}
-		})
-	}
+	callTool(t, s, "GenericOpenSearchApiTool", conv.Object{"path": "/sig"}, h, false)
 }

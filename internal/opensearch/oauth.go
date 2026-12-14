@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package opensearch
 
 import (
 	"cmp"
@@ -22,6 +22,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"opensearch-mcp-server-go/internal/conv"
+
 	"github.com/go-jose/go-jose/v4"
 	"github.com/golang-jwt/jwt/v5"
 )
@@ -35,7 +37,7 @@ func (g *logGate) allow() bool {
 	return now >= next && g.next.CompareAndSwap(next, now+60)
 }
 
-type oauthConfig struct {
+type OAuthConfig struct {
 	rejected, failed                                                      logGate
 	issuer, resource, jwks, tokenURL, id, secret, target, scope, audience string
 	algorithms, scopes                                                    []string
@@ -59,48 +61,48 @@ func oauthURL(raw, name string) error {
 }
 
 func scopes(s string) []string { return strings.Fields(strings.ReplaceAll(s, ",", " ")) }
-func loadOAuth(mode string) (*oauthConfig, error) {
-	switch strings.ToLower(env("MCP_OAUTH_ENABLED")) {
+func LoadOAuth(mode string) (*OAuthConfig, error) {
+	switch strings.ToLower(conv.Env("MCP_OAUTH_ENABLED")) {
 	case "", "false", "0", "off", "no":
 		return nil, nil
 	case "true", "1", "on", "yes":
 	default:
 		return nil, errors.New("MCP_OAUTH_ENABLED must be true or false (also accepts 1/0, yes/no, on/off)")
 	}
-	if on("OPENSEARCH_HEADER_AUTH") {
+	if conv.EnvEnabled("OPENSEARCH_HEADER_AUTH") {
 		return nil, errors.New("OAuth token exchange cannot be combined with OPENSEARCH_HEADER_AUTH")
 	}
-	if flagValue(env("OPENSEARCH_DYNAMIC_CONNECTION")) {
+	if conv.Bool(conv.Env("OPENSEARCH_DYNAMIC_CONNECTION")) {
 		return nil, errors.New("OAuth token exchange cannot be combined with OPENSEARCH_DYNAMIC_CONNECTION")
 	}
 	for _, key := range []string{"ISSUER_URL", "RESOURCE_URL", "JWKS_URL", "TOKEN_URL", "CLIENT_ID", "CLIENT_SECRET", "OPENSEARCH_AUDIENCE"} {
 		k := "MCP_OAUTH_" + key
-		if env(k) == "" {
+		if conv.Env(k) == "" {
 			return nil, fmt.Errorf("%s must be set when MCP_OAUTH_ENABLED=true", k)
 		}
 		if strings.HasSuffix(k, "_URL") {
-			if err := oauthURL(env(k), k); err != nil {
+			if err := oauthURL(conv.Env(k), k); err != nil {
 				return nil, err
 			}
 		}
 	}
 	if mode == "single" {
-		if err := oauthURL(env("OPENSEARCH_URL"), "OPENSEARCH_URL"); err != nil {
+		if err := oauthURL(conv.Env("OPENSEARCH_URL"), "OPENSEARCH_URL"); err != nil {
 			return nil, err
 		}
 	}
-	o := &oauthConfig{
-		issuer:   env("MCP_OAUTH_ISSUER_URL"),
-		resource: env("MCP_OAUTH_RESOURCE_URL"),
-		jwks:     env("MCP_OAUTH_JWKS_URL"),
-		tokenURL: env("MCP_OAUTH_TOKEN_URL"),
-		id:       env("MCP_OAUTH_CLIENT_ID"),
-		secret:   env("MCP_OAUTH_CLIENT_SECRET"),
-		target:   env("MCP_OAUTH_OPENSEARCH_AUDIENCE"),
-		scope:    env("MCP_OAUTH_OPENSEARCH_SCOPES"),
-		scopes:   scopes(env("MCP_OAUTH_REQUIRED_SCOPES")),
+	o := &OAuthConfig{
+		issuer:   conv.Env("MCP_OAUTH_ISSUER_URL"),
+		resource: conv.Env("MCP_OAUTH_RESOURCE_URL"),
+		jwks:     conv.Env("MCP_OAUTH_JWKS_URL"),
+		tokenURL: conv.Env("MCP_OAUTH_TOKEN_URL"),
+		id:       conv.Env("MCP_OAUTH_CLIENT_ID"),
+		secret:   conv.Env("MCP_OAUTH_CLIENT_SECRET"),
+		target:   conv.Env("MCP_OAUTH_OPENSEARCH_AUDIENCE"),
+		scope:    conv.Env("MCP_OAUTH_OPENSEARCH_SCOPES"),
+		scopes:   scopes(conv.Env("MCP_OAUTH_REQUIRED_SCOPES")),
 	}
-	o.audience = cmp.Or(env("MCP_OAUTH_AUDIENCE"), o.resource)
+	o.audience = cmp.Or(conv.Env("MCP_OAUTH_AUDIENCE"), o.resource)
 	if strings.TrimRight(o.target, "/") == strings.TrimRight(o.audience, "/") {
 		return nil, errors.New("MCP and OpenSearch must have distinct token audiences")
 	}
@@ -118,7 +120,7 @@ func loadOAuth(mode string) (*oauthConfig, error) {
 
 var oauthHTTP = &http.Client{Timeout: 10 * time.Second, CheckRedirect: noRedirect}
 
-func (o *oauthConfig) exchange(ctx context.Context, token string) (result string, failure error) {
+func (o *OAuthConfig) Exchange(ctx context.Context, token string) (result string, failure error) {
 	status, category := 0, "request_error"
 	defer func() {
 		if failure != nil && o.failed.allow() {
@@ -151,16 +153,16 @@ func (o *oauthConfig) exchange(ctx context.Context, token string) (result string
 		return "", failed
 	}
 	category = "invalid_response"
-	var p object
+	var p conv.Object
 	if json.NewDecoder(res.Body).Decode(&p) != nil {
 		return "", failed
 	}
 	v, _ := p["access_token"].(string)
-	if v == "" || v == token || strings.IndexFunc(v, func(r rune) bool { return r <= 32 || r > 126 }) >= 0 || !strings.EqualFold(str(p["token_type"]), "bearer") || p["issued_token_type"] != access {
+	if v == "" || v == token || strings.IndexFunc(v, func(r rune) bool { return r <= 32 || r > 126 }) >= 0 || !strings.EqualFold(conv.String(p["token_type"]), "bearer") || p["issued_token_type"] != access {
 		return "", failed
 	}
 	if expires, ok := p["expires_in"]; ok {
-		x := number(expires)
+		x := conv.Number(expires)
 		if x <= 0 || math.IsInf(x, 0) || math.IsNaN(x) {
 			return "", failed
 		}
@@ -168,7 +170,7 @@ func (o *oauthConfig) exchange(ctx context.Context, token string) (result string
 	return v, nil
 }
 
-func (o *oauthConfig) key(ctx context.Context, kid string) (any, error) {
+func (o *OAuthConfig) key(ctx context.Context, kid string) (any, error) {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if time.Now().After(o.expires) || len(o.keys.Key(kid)) == 0 {
@@ -196,14 +198,14 @@ func (o *oauthConfig) key(ctx context.Context, kid string) (any, error) {
 	return nil, errors.New("no matching signing key")
 }
 
-func (o *oauthConfig) verify(ctx context.Context, raw string) int {
+func (o *OAuthConfig) verify(ctx context.Context, raw string) int {
 	aud := []string{o.audience}
 	if o.resource == o.audience {
 		base := strings.TrimRight(o.resource, "/")
 		aud = []string{base, base + "/"}
 	}
 	claims := jwt.MapClaims{}
-	token, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) { return o.key(ctx, str(t.Header["kid"])) },
+	token, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (any, error) { return o.key(ctx, conv.String(t.Header["kid"])) },
 		jwt.WithValidMethods(o.algorithms), jwt.WithExpirationRequired(),
 		jwt.WithIssuer(o.issuer), jwt.WithAudience(aud...), jwt.WithIssuedAt())
 	if err != nil || !token.Valid {
@@ -216,11 +218,11 @@ func (o *oauthConfig) verify(ctx context.Context, raw string) int {
 	if scope == nil {
 		scope = claims["scp"]
 	}
-	have := names(scope)
+	have := conv.Names(scope)
 	if v, ok := scope.(string); ok {
 		have = scopes(v)
 	} else if scope == nil {
-		have = names(claims["scopes"])
+		have = conv.Names(claims["scopes"])
 	}
 	for _, v := range o.scopes {
 		if !slices.Contains(have, v) {
@@ -230,7 +232,7 @@ func (o *oauthConfig) verify(ctx context.Context, raw string) int {
 	return 200
 }
 
-func (o *oauthConfig) protect(next http.Handler) http.Handler {
+func (o *OAuthConfig) Protect(next http.Handler) http.Handler {
 	u, _ := url.Parse(o.resource)
 	path := "/.well-known/oauth-protected-resource" + strings.TrimRight(u.Path, "/")
 	metadata := u.Scheme + "://" + u.Host + path
@@ -242,7 +244,7 @@ func (o *oauthConfig) protect(next http.Handler) http.Handler {
 		if r.URL.Path == path && r.Method == "GET" {
 			w.Header().Set("Content-Type", "application/json")
 			w.Header().Set("Access-Control-Allow-Origin", "*")
-			json.NewEncoder(w).Encode(object{"resource": o.resource, "authorization_servers": []string{o.issuer}, "scopes_supported": o.scopes, "resource_name": "OpenSearch MCP Server", "bearer_methods_supported": []string{"header"}})
+			json.NewEncoder(w).Encode(conv.Object{"resource": o.resource, "authorization_servers": []string{o.issuer}, "scopes_supported": o.scopes, "resource_name": "OpenSearch MCP Server", "bearer_methods_supported": []string{"header"}})
 			return
 		}
 		status := o.verify(r.Context(), bearerToken(r.Header))
@@ -254,7 +256,7 @@ func (o *oauthConfig) protect(next http.Handler) http.Handler {
 			w.Header().Set("WWW-Authenticate", fmt.Sprintf("Bearer error=%q, resource_metadata=%q", code, metadata))
 			w.Header().Set("Content-Type", "application/json")
 			w.WriteHeader(status)
-			json.NewEncoder(w).Encode(object{"error": code})
+			json.NewEncoder(w).Encode(conv.Object{"error": code})
 			return
 		}
 		next.ServeHTTP(w, r)

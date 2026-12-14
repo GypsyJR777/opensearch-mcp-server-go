@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package server
 
 import (
 	"bytes"
@@ -12,11 +12,16 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
+
+	"opensearch-mcp-server-go/internal/analytics"
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/memory"
+	"opensearch-mcp-server-go/internal/opensearch"
+	"opensearch-mcp-server-go/internal/relevance"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -37,7 +42,7 @@ func (s *app) call(ctx context.Context, name string, raw json.RawMessage, h http
 		if v := recover(); v != nil {
 			err = fmt.Errorf("%v", v)
 		}
-		attrs := []any{"event_type", "tool_execution", "tool_name", name, "duration_ms", elapsed(start), "client_name", clientName}
+		attrs := []any{"event_type", "tool_execution", "tool_name", name, "duration_ms", float64(time.Since(start).Microseconds()/10) / 100, "client_name", clientName}
 		if t != nil {
 			attrs = append(attrs, "tool_key", t.Key)
 		}
@@ -46,11 +51,11 @@ func (s *app) call(ctx context.Context, name string, raw json.RawMessage, h http
 			if operation != "" {
 				text = "Error " + operation + ": " + text
 				fields := []any{"event_type", "tool_error", "tool_name", t.Key, "exception_type", fmt.Sprintf("%T", err), "status", "error"}
-				var apiErr *responseError
+				var apiErr *opensearch.ResponseError
 				if errors.As(err, &apiErr) {
-					fields = append(fields, "status_code", apiErr.status)
-					if causes := list(get(apiErr.detail, "error", "root_cause")); len(causes) > 0 {
-						fields = append(fields, "root_cause", get(causes[0], "type"))
+					fields = append(fields, "status_code", apiErr.Status)
+					if causes := conv.List(conv.Get(apiErr.Detail, "error", "root_cause")); len(causes) > 0 {
+						fields = append(fields, "root_cause", conv.Get(causes[0], "type"))
 					}
 				}
 				slog.Error("Tool error: "+t.Key+" - "+operation, fields...)
@@ -69,7 +74,7 @@ func (s *app) call(ctx context.Context, name string, raw json.RawMessage, h http
 		err = fmt.Errorf("Unknown or disabled tool: %s", name)
 		return
 	}
-	if s.oauth != nil && h == nil {
+	if s.backend.OAuth != nil && h == nil {
 		err = errors.New("OAuth tool calls require an authenticated HTTP request")
 		return
 	}
@@ -79,7 +84,7 @@ func (s *app) call(ctx context.Context, name string, raw json.RawMessage, h http
 		kind = "ValidationError"
 		return
 	}
-	if !slices.Contains(s.Serverless, t.Key) && s.serverless(a, h) {
+	if !slices.Contains(s.Serverless, t.Key) && s.backend.Serverless(a, h) {
 		err = fmt.Errorf("'%s' is not supported on OpenSearch Serverless, which does not implement cluster, node, or monitoring APIs.", name)
 		kind = "ServerlessUnsupportedToolError"
 		return
@@ -87,10 +92,10 @@ func (s *app) call(ctx context.Context, name string, raw json.RawMessage, h http
 	operation = t.Operation
 	if t.MultiOnly {
 		n := s.clusterNames
-		if s.header {
-			_, n, err = headerSources(h)
+		if s.backend.HeaderAuth {
+			_, n, err = opensearch.HeaderSources(h)
 		}
-		text = "Available clusters:\n" + jsonText(n)
+		text = "Available clusters:\n" + conv.JSON(n)
 		return
 	}
 	if t.Key == "GenericOpenSearchApiTool" {
@@ -99,14 +104,14 @@ func (s *app) call(ctx context.Context, name string, raw json.RawMessage, h http
 		}
 		operation = fmt.Sprintf("calling OpenSearch API (%s %s)", a["method"], a["path"])
 	}
-	c, e := s.connect(ctx, a, h)
+	c, e := s.backend.Connect(ctx, a, h)
 	if e != nil {
 		err = e
 		return
 	}
-	defer c.close()
+	defer c.Close()
 	if t.Key != "GenericOpenSearchApiTool" && !t.Memory && !slices.Contains(s.Categories["skills"], t.Key) {
-		if version := c.version(); !t.compatible(version) {
+		if version := c.Version(); !t.compatible(version) {
 			supported := t.Min + " or later"
 			if t.Max != "" {
 				supported = t.Min + " to " + t.Max
@@ -117,69 +122,58 @@ func (s *app) call(ctx context.Context, name string, raw json.RawMessage, h http
 	}
 	switch {
 	case t.Memory:
-		text, err = s.memory(c, t.Key, a)
+		text, err = memory.Execute(ctx, c, s.profile, t.Key, a)
 	case slices.Contains(s.Categories["skills"], t.Key):
-		text, err = analyze(c, t.Key, a)
+		text, err = analytics.Execute(c, t.Key, a)
 	case slices.Contains(s.Categories["search_relevance"], t.Key):
-		text, err = relevance(c, t.Key, a)
+		text, err = relevance.Execute(c, t.Key, a)
 	case slices.Contains(s.Categories["agentic_memory"], t.Key):
-		text, err = agentic(c, t.Key, mapsWithout(a, keys(s.Base)...))
+		text, err = memory.Agentic(c, t.Key, conv.Without(a, conv.Keys(s.Base)...))
 	case len(t.endpoints) > 0:
-		text, err = t.generated(c, mapsWithout(a, keys(s.Base)...))
+		text, err = t.generated(c, conv.Without(a, conv.Keys(s.Base)...))
 	default:
 		text, err = t.core(c, a, raw)
 	}
 	return
 }
 
-func (s *app) validateAPI(a object) error {
-	m := strings.ToUpper(str(a["method"]))
+func (s *app) validateAPI(a conv.Object) error {
+	m := strings.ToUpper(conv.String(a["method"]))
 	if !slices.Contains([]string{"GET", "POST", "PUT", "DELETE", "HEAD", "PATCH"}, m) {
 		return fmt.Errorf("Invalid HTTP method %q. Valid methods are: GET, POST, PUT, DELETE, HEAD, PATCH", a["method"])
 	}
 	if !s.write && m != "GET" && m != "HEAD" {
 		return fmt.Errorf("Write operations are disabled. Method %q is not allowed.", m)
 	}
-	if !strings.HasPrefix(str(a["path"]), "/") {
+	if !strings.HasPrefix(conv.String(a["path"]), "/") {
 		return errors.New("API path must start with \"/\"")
 	}
 	return nil
 }
 
-func pathPart(v string) string {
-	return strings.NewReplacer("%2A", "*", "%2C", ",").Replace(url.PathEscape(v))
-}
-
-func segment(v string) string {
-	if v == "" {
-		return ""
-	}
-	return "/" + pathPart(v)
-}
-
-func (t *tool) core(c *client, a object, args json.RawMessage) (string, error) {
-	idx, metric := str(a["index"]), str(a["metric"])
-	index := segment(idx)
+func (t *tool) core(c *opensearch.Client, a conv.Object, args json.RawMessage) (string, error) {
+	idx, metric := conv.String(a["index"]), conv.String(a["metric"])
+	index := opensearch.Segment(idx)
 	method, path, msg := "GET", "", ""
 	var body any
-	q := object{}
-	var headers object
+	q := conv.Object{}
+	var headers conv.Object
 	switch t.Key {
 	case "GenericOpenSearchApiTool":
-		method, path = strings.ToUpper(str(a["method"])), str(a["path"])
+		method, path = strings.ToUpper(conv.String(a["method"])), conv.String(a["path"])
 		body = a["body"]
-		q = obj(a["query_params"])
-		headers = obj(a["headers"])
+		q = conv.Map(a["query_params"])
+		headers = conv.Map(a["headers"])
 		msg = fmt.Sprintf("OpenSearch API Response (%s %s)", method, path)
 		if len(q) > 0 {
 			var params map[string]json.RawMessage
 			_ = json.Unmarshal(args, &params)
-			order := objectOrder(json.NewDecoder(bytes.NewReader(params["query_params"])))
-			msg += " with query params: " + reprObject(q, order)
+			order := conv.ObjectOrder(json.NewDecoder(bytes.NewReader(params["query_params"])))
+			msg += " with query params: " + conv.ReprObject(q, order)
 		}
 	case "ListIndexTool":
-		if idx == "" || !flagValue(a["include_detail"]) {
-			return listIndices(c, index, flagValue(a["include_detail"]))
+		if idx == "" || !conv.Bool(a["include_detail"]) {
+			return listIndices(c, index, conv.Bool(a["include_detail"]))
 		}
 		path = index
 		msg = "Index information for " + idx
@@ -187,35 +181,35 @@ func (t *tool) core(c *client, a object, args json.RawMessage) (string, error) {
 		path = index + "/_mapping"
 		msg = "Mapping for " + idx
 	case "SearchIndexTool":
-		query, err := parseJSON(a["query_dsl"])
+		query, err := conv.ParseJSON(a["query_dsl"])
 		if err != nil {
 			return "", err
 		}
-		if obj(query) == nil {
-			if list(query) != nil {
+		if conv.Map(query) == nil {
+			if conv.List(query) != nil {
 				return "", errors.New("list indices must be integers or slices, not str")
 			}
-			return "", fmt.Errorf("'%s' object does not support item assignment", pythonType(query))
+			return "", fmt.Errorf("'%s' object does not support item assignment", conv.PythonType(query))
 		}
-		obj(query)["size"] = min(t.Limit, integer(a["size"]))
-		body = normalizeQueryNumbers(query)
+		conv.Map(query)["size"] = min(t.Limit, conv.Int(a["size"]))
+		body = conv.NormalizeQueryNumbers(query)
 		method = "POST"
 		path = index + "/_search"
-		if v := env("OPENSEARCH_QUERY_TIMEOUT"); v != "" {
+		if v := conv.Env("OPENSEARCH_QUERY_TIMEOUT"); v != "" {
 			q["cancel_after_time_interval"] = v
 		}
 		msg = "Search results from " + idx + " (JSON format)"
 	case "PPLQueryTool":
-		query := str(a["query"])
-		if size := min(t.Limit, integer(a["size"])); size != 0 {
+		query := conv.String(a["query"])
+		if size := min(t.Limit, conv.Int(a["size"])); size != 0 {
 			query += fmt.Sprintf(" | head %d", size)
 		}
-		if format := str(a["format"]); format != "" && format != "jdbc" {
+		if format := conv.String(a["format"]); format != "" && format != "jdbc" {
 			q["format"] = format
 		}
-		method, path, body, msg = "POST", "/_plugins/_ppl", object{"query": query}, "PPL query results"
+		method, path, body, msg = "POST", "/_plugins/_ppl", conv.Object{"query": query}, "PPL query results"
 	case "GetClusterStateTool":
-		path = "/_cluster/state" + segment(metric) + index
+		path = "/_cluster/state" + opensearch.Segment(metric) + index
 		msg = "Cluster state information"
 		if metric != "" {
 			msg += " for metric: " + metric
@@ -227,7 +221,7 @@ func (t *tool) core(c *client, a object, args json.RawMessage) (string, error) {
 		path = index
 		msg = "Detailed information for index: " + idx
 	case "GetIndexStatsTool":
-		path = index + "/_stats" + segment(metric)
+		path = index + "/_stats" + opensearch.Segment(metric)
 		msg = "Statistics for index: " + idx
 	case "GetQueryInsightsTool":
 		path = "/_insights/top_queries"
@@ -236,9 +230,9 @@ func (t *tool) core(c *client, a object, args json.RawMessage) (string, error) {
 		path = "/_nodes/hot_threads"
 		msg = "Hot threads information from /_nodes/hot_threads endpoint"
 	case "GetNodesTool":
-		path = "/_nodes" + segment(str(a["node_id"])) + segment(metric)
+		path = "/_nodes" + opensearch.Segment(conv.String(a["node_id"])) + opensearch.Segment(metric)
 		msg = "Detailed node information for all nodes"
-		if id := str(a["node_id"]); id != "" {
+		if id := conv.String(a["node_id"]); id != "" {
 			msg = "Detailed node information for nodes: " + id
 		}
 	default:
@@ -248,31 +242,31 @@ func (t *tool) core(c *client, a object, args json.RawMessage) (string, error) {
 		msg += " (metrics: " + metric + ")"
 	}
 	var raw json.RawMessage
-	v, err := c.send(method, path, q, body, headers, &raw)
+	v, err := c.Send(method, path, q, body, headers, &raw)
 	if err != nil {
 		return "", err
 	}
-	if t.Key == "SearchIndexTool" && strings.EqualFold(str(a["format"]), "csv") {
+	if t.Key == "SearchIndexTool" && strings.EqualFold(conv.String(a["format"]), "csv") {
 		return "Search results from " + idx + " (CSV format):\n" + searchCSV(raw), nil
 	}
 	if t.Key == "GetNodesHotThreadsTool" {
-		return msg + ":\n" + plain(v), nil
+		return msg + ":\n" + conv.Plain(v), nil
 	}
-	return msg + ":\n" + display(v), nil
+	return msg + ":\n" + conv.Display(v), nil
 }
 
-func listIndices(c *client, index string, detail bool) (string, error) {
-	v, err := c.request("GET", "/_cat/indices"+index, object{"format": "json"}, nil)
+func listIndices(c *opensearch.Client, index string, detail bool) (string, error) {
+	v, err := c.Request("GET", "/_cat/indices"+index, conv.Object{"format": "json"}, nil)
 	note := ""
-	var e *responseError
-	if errors.As(err, &e) && e.status == 403 {
-		data, err := c.request("GET", "/_resolve/index"+cmp.Or(index, "/*"), nil, nil)
+	var e *opensearch.ResponseError
+	if errors.As(err, &e) && e.Status == 403 {
+		data, err := c.Request("GET", "/_resolve/index"+cmp.Or(index, "/*"), nil, nil)
 		if err != nil {
 			return "", err
 		}
 		rows := []any{}
-		for _, r := range list(get(data, "indices")) {
-			rows = append(rows, object{"index": get(r, "name")})
+		for _, r := range conv.List(conv.Get(data, "indices")) {
+			rows = append(rows, conv.Object{"index": conv.Get(r, "name")})
 		}
 		v = rows
 		note = "\nNote: insufficient permissions for _cat/indices (requires cluster_monitor and indices_monitor). Falling back to _resolve/index. Showing index names only — health, size, and doc count are unavailable."
@@ -280,28 +274,28 @@ func listIndices(c *client, index string, detail bool) (string, error) {
 		return "", err
 	}
 	if detail {
-		return "All indices information:\n" + jsonText(v) + note, nil
+		return "All indices information:\n" + conv.JSON(v) + note, nil
 	}
 	n := []any{}
-	for _, r := range list(v) {
-		if x, ok := obj(r)["index"]; ok {
+	for _, r := range conv.List(v) {
+		if x, ok := conv.Map(r)["index"]; ok {
 			n = append(n, x)
 		}
 	}
-	return "Indices:\n" + jsonText(n), nil
+	return "Indices:\n" + conv.JSON(n), nil
 }
 
-func catTable(c *client, key string, a object) (string, error) {
-	q := object{"format": "json"}
-	idx := str(a["index"])
+func catTable(c *opensearch.Client, key string, a conv.Object) (string, error) {
+	q := conv.Object{"format": "json"}
+	idx := conv.String(a["index"])
 	var path, msg, empty string
 	var cols []string
 	switch key {
 	case "GetShardsTool":
-		path = "shards" + segment(idx)
+		path = "shards" + opensearch.Segment(idx)
 		cols = strings.Fields("index shard prirep state docs store ip node")
 	case "GetSegmentsTool":
-		path = "segments" + segment(idx)
+		path = "segments" + opensearch.Segment(idx)
 		cols = strings.Fields("index shard prirep segment generation docs.count docs.deleted size memory.bookkeeping memory.vectors memory.docvalues memory.terms version")
 		msg = "Segment information for all indices"
 		if idx != "" {
@@ -319,7 +313,7 @@ func catTable(c *client, key string, a object) (string, error) {
 		path = "nodes"
 		msg = "Node information for the cluster"
 		empty = "No nodes found in the cluster."
-		if metrics := str(a["metrics"]); metrics != "" {
+		if metrics := conv.String(a["metrics"]); metrics != "" {
 			q["h"] = metrics
 			msg += " (metrics: " + metrics + ")"
 		}
@@ -327,22 +321,22 @@ func catTable(c *client, key string, a object) (string, error) {
 		return "", fmt.Errorf("Unknown or disabled tool: %s", key)
 	}
 	var raw json.RawMessage
-	data, err := c.send("GET", "/_cat/"+path, q, nil, nil, &raw)
+	data, err := c.Send("GET", "/_cat/"+path, q, nil, nil, &raw)
 	if err != nil {
 		return "", err
 	}
-	if v := get(data, "error"); v != nil {
-		return "", errors.New(display(v))
+	if v := conv.Get(data, "error"); v != nil {
+		return "", errors.New(conv.Display(v))
 	}
-	rows := list(data)
+	rows := conv.List(data)
 	if len(cols) == 0 {
 		// CAT table headers follow the first row's wire order.
 		dec := json.NewDecoder(bytes.NewReader(raw))
 		_, _ = dec.Token()
-		cols = objectOrder(dec)
+		cols = conv.ObjectOrder(dec)
 	}
 	if path == "tasks" {
-		n := integer(a["limit"])
+		n := conv.Int(a["limit"])
 		if n < 0 {
 			rows = rows[:max(len(rows)+n, 0)]
 		} else if n > 0 {
@@ -361,112 +355,13 @@ func catTable(c *client, key string, a object) (string, error) {
 	for _, row := range rows {
 		fields := make([]string, len(cols))
 		for i, col := range cols {
-			v, ok := obj(row)[col]
+			v, ok := conv.Map(row)[col]
 			fields[i] = "N/A"
 			if ok {
-				fields[i] = plain(v)
+				fields[i] = conv.Plain(v)
 			}
 		}
 		b.WriteString(strings.Join(fields, " | ") + "\n")
 	}
 	return b.String(), nil
-}
-
-// Keep array and aggregation values in wire order when embedding JSON in CSV.
-func flatten(row map[string]string, prefix string, src map[string]json.RawMessage) {
-	for k, v := range src {
-		name := prefix + k
-		switch v[0] {
-		case '{':
-			var nested map[string]json.RawMessage
-			if json.Unmarshal(v, &nested) == nil {
-				flatten(row, name+".", nested)
-			}
-		case '[':
-			dec := json.NewDecoder(bytes.NewReader(v))
-			_, _ = dec.Token()
-			var first map[string]json.RawMessage
-			if dec.More() && dec.Decode(&first) == nil {
-				flatten(row, name+".", first)
-			}
-			row[name] = formatJSON(v, true)
-		default:
-			row[name] = csvScalar(v)
-		}
-	}
-}
-
-func csvScalar(raw json.RawMessage) string {
-	var v any
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	dec.UseNumber()
-	if dec.Decode(&v) != nil || v == nil {
-		return ""
-	}
-	return plain(v)
-}
-
-// Python's csv.DictWriter preserves leading spaces and embedded CR and LF.
-// encoding/csv with UseCRLF rewrites newlines inside quoted fields as well.
-func writeCSVRow(b *strings.Builder, values []string) {
-	for i, value := range values {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		if strings.ContainsAny(value, ",\"\r\n") {
-			b.WriteByte('"')
-			b.WriteString(strings.ReplaceAll(value, "\"", "\"\""))
-			b.WriteByte('"')
-		} else {
-			b.WriteString(value)
-		}
-	}
-	b.WriteString("\r\n")
-}
-
-func searchCSV(raw json.RawMessage) string {
-	type hit struct {
-		Index  string                     `json:"_index"`
-		ID     string                     `json:"_id"`
-		Score  json.RawMessage            `json:"_score"`
-		Source map[string]json.RawMessage `json:"_source"`
-	}
-	var data struct {
-		Hits         struct{ Hits []hit }
-		Aggregations json.RawMessage
-	}
-	if json.Unmarshal(raw, &data) != nil {
-		return "No search results to convert"
-	}
-	hits := data.Hits.Hits
-	if len(hits) == 0 {
-		if data.Aggregations != nil {
-			return formatJSON(data.Aggregations, false)
-		}
-		return "No search results to convert"
-	}
-	fields := object{"_index": nil, "_id": nil, "_score": nil}
-	rows := make([]map[string]string, len(hits))
-	for i, h := range hits {
-		row := map[string]string{"_id": h.ID, "_index": h.Index, "_score": csvScalar(h.Score)}
-		flatten(row, "", h.Source)
-		rows[i] = row
-		for k := range row {
-			fields[k] = nil
-		}
-	}
-	var b strings.Builder
-	cols := keys(fields)
-	writeCSVRow(&b, cols)
-	values := make([]string, len(cols))
-	for _, r := range rows {
-		for i, k := range cols {
-			values[i] = r[k]
-		}
-		writeCSVRow(&b, values)
-	}
-	if data.Aggregations != nil {
-		return "SEARCH HITS:\n" + b.String() + "\n\nAGGREGATIONS:\n" + formatJSON(data.Aggregations, false)
-	}
-	return b.String()
 }

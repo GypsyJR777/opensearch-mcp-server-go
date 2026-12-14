@@ -1,23 +1,25 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package analytics
 
 import (
 	"fmt"
 	"math"
 	"strconv"
 	"strings"
+
+	"opensearch-mcp-server-go/internal/conv"
 )
 
 type frequencies map[string]float64
 
-func distributionFor(docs []object, field string) frequencies {
+func distributionFor(docs []conv.Object, field string) frequencies {
 	dist := frequencies{}
 	path := strings.Split(field, ".")
 	for _, doc := range docs {
-		if v := get(doc, path...); v != nil {
-			dist[plain(v)]++
+		if v := conv.Get(doc, path...); v != nil {
+			dist[conv.Plain(v)]++
 		}
 	}
 	for k, n := range dist {
@@ -27,14 +29,14 @@ func distributionFor(docs []object, field string) frequencies {
 }
 
 func union(a, b frequencies) []string {
-	m := object{}
+	m := conv.Object{}
 	for k := range a {
 		m[k] = true
 	}
 	for k := range b {
 		m[k] = true
 	}
-	return keys(m)
+	return conv.Keys(m)
 }
 
 func groupNumbers(a, b frequencies) (frequencies, frequencies) {
@@ -57,23 +59,23 @@ func groupNumbers(a, b frequencies) (frequencies, frequencies) {
 	width := (hi - lo) / 5
 	x, y := frequencies{}, frequencies{}
 	for _, k := range values {
-		i := min(4, math.Floor((number(k)-lo)/width))
+		i := min(4, math.Floor((conv.Number(k)-lo)/width))
 		label := fmt.Sprintf("%.1f-%.1f", lo+i*width, lo+(i+1)*width)
 		// The Python implementation looks up frequencies using str(float(key)).
 		// In particular, "1" and "1.0" are distinct frequency keys.
-		key := floatString(number(k))
+		key := conv.FloatString(conv.Number(k))
 		x[label] += a[key]
 		y[label] += b[key]
 	}
 	return x, y
 }
 
-func (p analysis) distribution() (object, error) {
+func (p analysis) distribution() (conv.Object, error) {
 	current, err := p.docs(p.sel)
 	if err != nil {
 		return nil, err
 	}
-	var baseline []object
+	var baseline []conv.Object
 	label, limit := "singleAnalysis", 30
 	if p.hasBase() {
 		baseline, err = p.docs(p.base)
@@ -92,7 +94,7 @@ func (p analysis) distribution() (object, error) {
 	if p.hasBase() && len(baseline) == 0 {
 		return nil, p.noData(p.base, types)
 	}
-	fields := object{}
+	fields := conv.Object{}
 	for k, v := range types {
 		if numeric(v) && v != "unsigned_long" || v == "text" || v == "keyword" || v == "boolean" {
 			fields[strings.TrimSuffix(k, ".keyword")] = true
@@ -107,8 +109,8 @@ func (p analysis) distribution() (object, error) {
 			}
 		}
 	}
-	results := []object{}
-	for _, field := range keys(fields) {
+	results := []conv.Object{}
+	for _, field := range conv.Keys(fields) {
 		a := distributionFor(current, field)
 		maxValues := max(5, len(current)/4)
 		switch {
@@ -129,7 +131,7 @@ func (p analysis) distribution() (object, error) {
 				b = nil
 			}
 		}
-		changes := []object{}
+		changes := []conv.Object{}
 		divergence := 0.0
 		for _, k := range union(a, b) {
 			divergence = max(divergence, math.Abs(a[k]-b[k]))
@@ -137,13 +139,15 @@ func (p analysis) distribution() (object, error) {
 			if len(b) > 0 {
 				base = math.RoundToEven(b[k]*100) / 100
 			}
-			changes = append(changes, object{"value": k, "selectionPercentage": math.RoundToEven(a[k]*100) / 100, "baselinePercentage": base})
+			changes = append(changes, conv.Object{"value": k, "selectionPercentage": math.RoundToEven(a[k]*100) / 100, "baselinePercentage": base})
 		}
 		if divergence == 0 {
 			continue
 		}
-		changes = top(changes, 10, func(r object) float64 { return max(number(r["selectionPercentage"]), number(r["baselinePercentage"])) })
-		results = append(results, object{"field": field, "divergence": divergence, "topChanges": changes})
+		changes = top(changes, 10, func(r conv.Object) float64 {
+			return max(conv.Number(r["selectionPercentage"]), conv.Number(r["baselinePercentage"]))
+		})
+		results = append(results, conv.Object{"field": field, "divergence": divergence, "topChanges": changes})
 	}
-	return object{label: top(results, limit, func(r object) float64 { return number(r["divergence"]) })}, nil
+	return conv.Object{label: top(results, limit, func(r conv.Object) float64 { return conv.Number(r["divergence"]) })}, nil
 }

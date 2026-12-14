@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package opensearch
 
 import (
 	"cmp"
@@ -20,6 +20,8 @@ import (
 	"strings"
 	"time"
 
+	"opensearch-mcp-server-go/internal/conv"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
@@ -27,10 +29,19 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/sts"
 )
 
+// Config resolves the destination and authentication for each tool call.
+type Config struct {
+	Mode, Profile       string
+	Base                conv.Object
+	Clusters            map[string]conv.Object
+	HeaderAuth, Dynamic bool
+	OAuth               *OAuthConfig
+}
+
 var noSource = errors.New("No OpenSearch datasource is available for this request")
 
-func headerSources(h http.Header) ([]string, []string, error) {
-	urls, n := split(h.Get("opensearch-url")), split(h.Get("opensearch-cluster-name"))
+func HeaderSources(h http.Header) ([]string, []string, error) {
+	urls, n := conv.Split(h.Get("opensearch-url")), conv.Split(h.Get("opensearch-cluster-name"))
 	if len(n) == 0 && len(urls) == 1 {
 		n = []string{"default"}
 	}
@@ -45,8 +56,8 @@ func headerSources(h http.Header) ([]string, []string, error) {
 	return urls, n, nil
 }
 
-func headerCluster(h http.Header, name string) (object, error) {
-	urls, n, err := headerSources(h)
+func headerCluster(h http.Header, name string) (conv.Object, error) {
+	urls, n, err := HeaderSources(h)
 	if err != nil {
 		return nil, err
 	}
@@ -72,9 +83,9 @@ func headerCluster(h http.Header, name string) (object, error) {
 	if i < 0 {
 		return nil, fmt.Errorf("opensearch_cluster_name %q is not among the configured datasources: %s", name, strings.Join(n, ", "))
 	}
-	c := object{"opensearch_url": urls[i], "opensearch_header_auth": true}
+	c := conv.Object{"opensearch_url": urls[i], "opensearch_header_auth": true}
 	for _, k := range []string{"aws-region", "aws-service-name"} {
-		v := split(h.Get(k))
+		v := conv.Split(h.Get(k))
 		if len(v) == 0 {
 			continue
 		}
@@ -90,21 +101,21 @@ func headerCluster(h http.Header, name string) (object, error) {
 	return c, nil
 }
 
-func (s *app) serverless(a object, h http.Header) bool {
+func (s *Config) Serverless(a conv.Object, h http.Header) bool {
 	if a["aws_opensearch_serverless"] != nil {
-		return flagValue(a["aws_opensearch_serverless"])
+		return conv.Bool(a["aws_opensearch_serverless"])
 	}
-	if s.mode == "multi" {
-		name := str(a["opensearch_cluster_name"])
-		c := s.clusters[name]
-		if s.header {
+	if s.Mode == "multi" {
+		name := conv.String(a["opensearch_cluster_name"])
+		c := s.Clusters[name]
+		if s.HeaderAuth {
 			c, _ = headerCluster(h, name)
 		}
 		if c["is_serverless"] != nil {
-			return flagValue(c["is_serverless"])
+			return conv.Bool(c["is_serverless"])
 		}
 	}
-	return on("AWS_OPENSEARCH_SERVERLESS") || strings.Contains(strings.ToLower(cmp.Or(str(a["opensearch_url"]), env("OPENSEARCH_URL"))), "aoss.amazonaws.com")
+	return conv.EnvEnabled("AWS_OPENSEARCH_SERVERLESS") || strings.Contains(strings.ToLower(cmp.Or(conv.String(a["opensearch_url"]), conv.Env("OPENSEARCH_URL"))), "aoss.amazonaws.com")
 }
 
 func publicAddress(ip netip.Addr) bool {
@@ -156,12 +167,12 @@ func guardURL(ctx context.Context, u *url.URL, tr *http.Transport) error {
 	return nil
 }
 
-func tlsConfig(c object) (*tls.Config, error) {
-	conf := &tls.Config{InsecureSkipVerify: c["ssl_verify"] != nil && !flagValue(c["ssl_verify"])}
+func tlsConfig(c conv.Object) (*tls.Config, error) {
+	conf := &tls.Config{InsecureSkipVerify: c["ssl_verify"] != nil && !conv.Bool(c["ssl_verify"])}
 	if !conf.InsecureSkipVerify {
 		conf.VerifyConnection = verifyAuthorityKeys
 	}
-	ca, cert, key := str(c["opensearch_ca_cert_path"]), str(c["opensearch_client_cert_path"]), str(c["opensearch_client_key_path"])
+	ca, cert, key := conv.String(c["opensearch_ca_cert_path"]), conv.String(c["opensearch_client_cert_path"]), conv.String(c["opensearch_client_key_path"])
 	if (key == "") != (cert == "") {
 		return nil, errors.New("OpenSearch mTLS requires both client certificate and client key paths to be set")
 	}
@@ -203,7 +214,7 @@ func verifyAuthorityKeys(state tls.ConnectionState) error {
 	return errors.New("certificate verify failed: Missing Authority Key Identifier")
 }
 
-func awsConfig(ctx context.Context, profile, region string) (aws.Config, error) {
+func AWSConfig(ctx context.Context, profile, region string) (aws.Config, error) {
 	var opts []func(*config.LoadOptions) error
 	if profile != "" {
 		opts = append(opts, config.WithSharedConfigProfile(profile))
@@ -216,26 +227,26 @@ func awsConfig(ctx context.Context, profile, region string) (aws.Config, error) 
 
 func noRedirect(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
-func (s *app) connect(ctx context.Context, a object, h http.Header) (*client, error) {
+func (s *Config) Connect(ctx context.Context, a conv.Object, h http.Header) (*Client, error) {
 	var overrides []string
-	for _, k := range keys(s.Base) {
+	for _, k := range conv.Keys(s.Base) {
 		if k != "opensearch_cluster_name" && a[k] != nil {
 			overrides = append(overrides, k)
 		}
 	}
-	oauth := s.oauth != nil && h != nil
+	oauth := s.OAuth != nil && h != nil
 	if oauth && len(overrides) > 0 {
 		return nil, errors.New("OAuth mode does not allow per-call connection overrides")
 	}
-	multi := s.mode == "multi"
-	var c object
+	multi := s.Mode == "multi"
+	var c conv.Object
 	caller := false
-	profile := cmp.Or(s.profile, env("AWS_PROFILE"))
-	useHeader := s.header
+	profile := cmp.Or(s.Profile, conv.Env("AWS_PROFILE"))
+	useHeader := s.HeaderAuth
 	if multi {
-		name := str(a["opensearch_cluster_name"])
-		c = s.clusters[name]
-		if s.header {
+		name := conv.String(a["opensearch_cluster_name"])
+		c = s.Clusters[name]
+		if s.HeaderAuth {
 			var err error
 			c, err = headerCluster(h, name)
 			if err != nil {
@@ -252,35 +263,35 @@ func (s *app) connect(ctx context.Context, a object, h http.Header) (*client, er
 			}
 			return nil, fmt.Errorf("Cluster %q not found in configuration", name)
 		}
-		useHeader = flagValue(c["opensearch_header_auth"])
+		useHeader = conv.Bool(c["opensearch_header_auth"])
 	} else {
-		if !s.dynamic && len(overrides) > 0 {
+		if !s.Dynamic && len(overrides) > 0 {
 			return nil, fmt.Errorf("Per-call connection overrides are disabled but the request supplied: %s. Set OPENSEARCH_DYNAMIC_CONNECTION=true to allow them.", strings.Join(overrides, ", "))
 		}
-		c = object{"profile": profile, "iam_arn": env("AWS_IAM_ARN"), "is_serverless": on("AWS_OPENSEARCH_SERVERLESS"), "timeout": env("OPENSEARCH_TIMEOUT"), "ssl_verify": !strings.EqualFold(env("OPENSEARCH_SSL_VERIFY"), "false")}
+		c = conv.Object{"profile": profile, "iam_arn": conv.Env("AWS_IAM_ARN"), "is_serverless": conv.EnvEnabled("AWS_OPENSEARCH_SERVERLESS"), "timeout": conv.Env("OPENSEARCH_TIMEOUT"), "ssl_verify": !strings.EqualFold(conv.Env("OPENSEARCH_SSL_VERIFY"), "false")}
 		for _, k := range []string{"opensearch_url", "opensearch_username", "opensearch_password", "aws_region", "opensearch_ca_cert_path", "opensearch_client_cert_path", "opensearch_client_key_path"} {
-			c[k] = env(strings.ToUpper(k))
+			c[k] = conv.Env(strings.ToUpper(k))
 		}
-		c["opensearch_no_auth"] = on("OPENSEARCH_NO_AUTH")
+		c["opensearch_no_auth"] = conv.EnvEnabled("OPENSEARCH_NO_AUTH")
 		aliases := map[string]string{"aws_profile": "profile", "aws_iam_arn": "iam_arn", "aws_opensearch_serverless": "is_serverless", "opensearch_timeout": "timeout", "opensearch_ssl_verify": "ssl_verify"}
 		for _, k := range overrides {
 			dest := cmp.Or(aliases[k], k)
-			if dest != "ssl_verify" || flagValue(a[k]) {
+			if dest != "ssl_verify" || conv.Bool(a[k]) {
 				c[dest] = a[k]
 			}
 		}
 		caller = a["opensearch_url"] != nil
 	}
-	raw := strings.TrimSpace(str(c["opensearch_url"]))
-	user, password := str(c["opensearch_username"]), str(c["opensearch_password"])
-	noAuth := flagValue(c["opensearch_no_auth"])
-	role := str(c["iam_arn"])
-	profile = cmp.Or(str(c["profile"]), profile)
-	region := str(c["aws_region"])
-	serverless := flagValue(c["is_serverless"])
+	raw := strings.TrimSpace(conv.String(c["opensearch_url"]))
+	user, password := conv.String(c["opensearch_username"]), conv.String(c["opensearch_password"])
+	noAuth := conv.Bool(c["opensearch_no_auth"])
+	role := conv.String(c["iam_arn"])
+	profile = cmp.Or(conv.String(c["profile"]), profile)
+	region := conv.String(c["aws_region"])
+	serverless := conv.Bool(c["is_serverless"])
 	var bearer, access, secret, session string
-	headerURL := s.header && (multi || envHeader(h, "opensearch-url") != "")
-	if s.header && !multi {
+	headerURL := s.HeaderAuth && (multi || envHeader(h, "opensearch-url") != "")
+	if s.HeaderAuth && !multi {
 		if headerURL {
 			raw = envHeader(h, "opensearch-url")
 		}
@@ -290,18 +301,18 @@ func (s *app) connect(ctx context.Context, a object, h http.Header) (*client, er
 		}
 	}
 	caller = caller || headerURL
-	ambient := on("OPENSEARCH_ALLOW_AMBIENT_AWS_FALLBACK")
+	ambient := conv.EnvEnabled("OPENSEARCH_ALLOW_AMBIENT_AWS_FALLBACK")
 	// A request-supplied destination must not inherit the operator’s identity.
 	if caller {
-		c = mapsWithout(c, "opensearch_client_cert_path", "opensearch_client_key_path")
+		c = conv.Without(c, "opensearch_client_cert_path", "opensearch_client_key_path")
 		user, password = "", ""
 		if !ambient {
 			profile, role = "", ""
 		}
 		if !headerURL {
-			user, password = strings.TrimSpace(str(a["opensearch_username"])), str(a["opensearch_password"])
+			user, password = strings.TrimSpace(conv.String(a["opensearch_username"])), conv.String(a["opensearch_password"])
 			if !ambient {
-				profile, role = str(a["aws_profile"]), str(a["aws_iam_arn"])
+				profile, role = conv.String(a["aws_profile"]), conv.String(a["aws_iam_arn"])
 			}
 			if !noAuth && user != "" && password == "" {
 				return nil, errors.New("Incomplete Basic credential in tool arguments: password is empty.")
@@ -322,27 +333,27 @@ func (s *app) connect(ctx context.Context, a object, h http.Header) (*client, er
 		bearer = bearerToken(h)
 	}
 	if raw == "" {
-		if s.header {
+		if s.HeaderAuth {
 			return nil, errors.New("OPENSEARCH_URL is required. Please provide it either in request headers (opensearch-url) or via the OPENSEARCH_URL environment variable")
 		}
 		return nil, errors.New("OPENSEARCH_URL environment variable is required but not set")
 	}
-	if !multi && env("OPENSEARCH_TIMEOUT") != "" {
-		if _, err := strconv.Atoi(env("OPENSEARCH_TIMEOUT")); err != nil {
-			return nil, fmt.Errorf("invalid literal for int() with base 10: '%s'", env("OPENSEARCH_TIMEOUT"))
+	if !multi && conv.Env("OPENSEARCH_TIMEOUT") != "" {
+		if _, err := strconv.Atoi(conv.Env("OPENSEARCH_TIMEOUT")); err != nil {
+			return nil, fmt.Errorf("invalid literal for int() with base 10: '%s'", conv.Env("OPENSEARCH_TIMEOUT"))
 		}
 	}
 	if oauth {
 		if err := oauthURL(raw, "OpenSearch URL"); err != nil {
 			return nil, err
 		}
-		token, err := s.oauth.exchange(ctx, bearerToken(h))
+		token, err := s.OAuth.Exchange(ctx, bearerToken(h))
 		if err != nil {
 			return nil, err
 		}
 		noAuth = false
 		bearer = token
-		c = pick(c, "timeout", "max_response_size", "opensearch_ca_cert_path")
+		c = conv.Pick(c, "timeout", "max_response_size", "opensearch_ca_cert_path")
 	}
 	u, err := url.Parse(raw)
 	if err != nil || u.Hostname() == "" || (u.Scheme != "https" && u.Scheme != "http") {
@@ -374,16 +385,16 @@ func (s *app) connect(ctx context.Context, a object, h http.Header) (*client, er
 		return nil, err
 	}
 	tr := &http.Transport{TLSClientConfig: tlsCfg}
-	timeout := integer(c["timeout"])
+	timeout := conv.Int(c["timeout"])
 	if timeout <= 0 {
 		timeout = 30
 	}
-	limit := integer(cmp.Or(str(c["max_response_size"]), env("OPENSEARCH_MAX_RESPONSE_SIZE")))
-	cl := &client{ctx: ctx, base: strings.TrimRight(u.String(), "/"), http: &http.Client{Transport: tr, Timeout: time.Duration(timeout) * time.Second}, limit: limit, service: "es"}
+	limit := conv.Int(cmp.Or(conv.String(c["max_response_size"]), conv.Env("OPENSEARCH_MAX_RESPONSE_SIZE")))
+	cl := &Client{ctx: ctx, base: strings.TrimRight(u.String(), "/"), http: &http.Client{Transport: tr, Timeout: time.Duration(timeout) * time.Second}, limit: limit, service: "es"}
 	if serverless {
 		cl.service = "aoss"
 	}
-	if caller && on("OPENSEARCH_SSRF_GUARD") {
+	if caller && conv.EnvEnabled("OPENSEARCH_SSRF_GUARD") {
 		if err := guardURL(ctx, u, tr); err != nil {
 			return nil, err
 		}
@@ -399,9 +410,9 @@ func (s *app) connect(ctx context.Context, a object, h http.Header) (*client, er
 		cl.bearer = bearer
 		return cl, nil
 	}
-	if access != "" && secret != "" && cmp.Or(region, env("AWS_REGION")) != "" {
+	if access != "" && secret != "" && cmp.Or(region, conv.Env("AWS_REGION")) != "" {
 		cl.creds = credentials.NewStaticCredentialsProvider(access, secret, session)
-		cl.region = cmp.Or(region, env("AWS_REGION"))
+		cl.region = cmp.Or(region, conv.Env("AWS_REGION"))
 		return cl, nil
 	}
 	if role == "" && user != "" && password != "" {
@@ -414,9 +425,9 @@ func (s *app) connect(ctx context.Context, a object, h http.Header) (*client, er
 		}
 		return nil, errors.New("No caller-supplied credentials for the requested URL. Provide auth in the same call (basic, AWS keys/region, IAM role, or profile) or set opensearch_no_auth. To let the server sign caller-supplied URLs with its own AWS credentials, the operator can set OPENSEARCH_ALLOW_AMBIENT_AWS_FALLBACK=true.")
 	}
-	cfg, err := awsConfig(ctx, profile, region)
+	cfg, err := AWSConfig(ctx, profile, region)
 	if err != nil && !caller && profile != "" {
-		cfg, err = awsConfig(ctx, "", region)
+		cfg, err = AWSConfig(ctx, "", region)
 	}
 	if err != nil {
 		// The profile failure is part of the original MCP tool's error contract.
@@ -438,16 +449,6 @@ func (s *app) connect(ctx context.Context, a object, h http.Header) (*client, er
 }
 
 func envHeader(h http.Header, k string) string { return strings.TrimSpace(h.Get(k)) }
-func mapsWithout(a object, exclude ...string) object {
-	out := object{}
-	for k, v := range a {
-		if !slices.Contains(exclude, k) && v != nil {
-			out[k] = v
-		}
-	}
-	return out
-}
-
 func bearerToken(h http.Header) string {
 	p := strings.Fields(h.Get("Authorization"))
 	if len(p) == 2 && strings.EqualFold(p[0], "bearer") {

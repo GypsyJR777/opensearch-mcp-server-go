@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package server
 
 import (
 	"cmp"
@@ -16,6 +16,9 @@ import (
 	"strings"
 	"time"
 
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/opensearch"
+
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"go.yaml.in/yaml/v3"
 )
@@ -24,7 +27,7 @@ const specURL = "https://raw.githubusercontent.com/opensearch-project/opensearch
 
 type endpoint struct {
 	method, path string
-	details      object
+	details      conv.Object
 	params       []string
 }
 
@@ -36,7 +39,7 @@ var groups = map[string][2]string{
 }
 
 func (s *app) generate(ctx context.Context) {
-	tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: strings.EqualFold(env("OPENSEARCH_SSL_VERIFY"), "false")}}
+	tr := &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: strings.EqualFold(conv.Env("OPENSEARCH_SSL_VERIFY"), "false")}}
 	defer tr.CloseIdleConnections()
 	cl := http.Client{Timeout: 30 * time.Second, Transport: tr}
 	for _, file := range []string{"cluster.yaml", "_core.yaml"} {
@@ -72,11 +75,11 @@ func (s *app) readSpec(data []byte) error {
 		path := nodes[i].Value
 		methods := nodes[i+1].Content
 		for j := 0; j+1 < len(methods); j += 2 {
-			var d object
+			var d conv.Object
 			if methods[j+1].Decode(&d) != nil {
 				continue
 			}
-			group := str(d["x-operation-group"])
+			group := conv.String(d["x-operation-group"])
 			if _, ok := groups[group]; !ok {
 				continue
 			}
@@ -103,13 +106,13 @@ func generatedTool(g string, eps []endpoint) *tool {
 	d := eps[0].details
 	f := false
 	t := &tool{Key: name + "Tool", Name: name + "Tool", Connection: true,
-		Description: str(d["description"]),
-		Min:         cmp.Or(str(d["x-version-added"]), "0.0.0"),
-		Max:         cmp.Or(str(d["x-version-deprecated"]), "99.99.99"),
+		Description: conv.String(d["description"]),
+		Min:         cmp.Or(conv.String(d["x-version-added"]), "0.0.0"),
+		Max:         cmp.Or(conv.String(d["x-version-deprecated"]), "99.99.99"),
 		Operation:   "executing " + name + "Tool", endpoints: eps,
 		Annotations: &mcp.ToolAnnotations{Title: title, ReadOnlyHint: true, DestructiveHint: &f, IdempotentHint: true, OpenWorldHint: &f}}
-	p := object{}
-	schema := object{"type": "object", "title": name + "Args", "properties": p}
+	p := conv.Object{}
+	schema := conv.Object{"type": "object", "title": name + "Args", "properties": p}
 	t.Schema = schema
 	var methods, req []string
 	counts := map[string]int{}
@@ -117,15 +120,15 @@ func generatedTool(g string, eps []endpoint) *tool {
 		methods = append(methods, ep.method)
 		for _, k := range ep.params {
 			counts[k]++
-			p[k] = object{"title": strings.Title(k), "type": "string"}
+			p[k] = conv.Object{"title": strings.Title(k), "type": "string"}
 		}
-		for _, param := range list(ep.details["parameters"]) {
-			k := str(get(param, "name"))
+		for _, param := range conv.List(ep.details["parameters"]) {
+			k := conv.String(conv.Get(param, "name"))
 			if k == "" || p[k] != nil {
 				continue
 			}
-			p[k] = object{"title": strings.Title(k), "type": cmp.Or(str(get(param, "schema", "type")), "string"), "description": str(get(param, "description"))}
-			if flagValue(get(param, "required")) {
+			p[k] = conv.Object{"title": strings.Title(k), "type": cmp.Or(conv.String(conv.Get(param, "schema", "type")), "string"), "description": conv.String(conv.Get(param, "description"))}
+			if conv.Bool(conv.Get(param, "required")) {
 				req = append(req, k)
 			}
 		}
@@ -137,7 +140,7 @@ func generatedTool(g string, eps []endpoint) *tool {
 			if g == "explain" {
 				desc = "Request body containing the query to explain."
 			}
-			p["body"] = object{"title": "Body", "description": desc}
+			p["body"] = conv.Object{"title": "Body", "description": desc}
 		}
 	}
 	for k, n := range counts {
@@ -162,9 +165,9 @@ func generatedBody(v any, msearch bool) (any, error) {
 		return nil, nil
 	}
 	if s, ok := v.(string); ok {
-		data, err := parseJSON(s)
+		data, err := conv.ParseJSON(s)
 		if msearch {
-			if list(data) == nil {
+			if conv.List(data) == nil {
 				return strings.TrimSuffix(s, "\n") + "\n", nil
 			}
 			v = data
@@ -179,7 +182,7 @@ func generatedBody(v any, msearch bool) (any, error) {
 	if items, ok := v.([]any); msearch && ok {
 		var b strings.Builder
 		for _, item := range items {
-			b.WriteString(spacedJSON(item))
+			b.WriteString(conv.SpacedJSON(item))
 			b.WriteByte('\n')
 		}
 		return b.String(), nil
@@ -187,7 +190,7 @@ func generatedBody(v any, msearch bool) (any, error) {
 	return v, nil
 }
 
-func (t *tool) generated(c *client, a object) (string, error) {
+func (t *tool) generated(c *opensearch.Client, a conv.Object) (string, error) {
 	body, err := generatedBody(a["body"], t.Key == "MsearchTool")
 	if err != nil {
 		return "", err
@@ -197,7 +200,7 @@ func (t *tool) generated(c *client, a object) (string, error) {
 	for i, ep := range t.endpoints {
 		valid := true
 		for _, k := range ep.params {
-			if str(a[k]) == "" {
+			if conv.String(a[k]) == "" {
 				valid = false
 			}
 		}
@@ -211,12 +214,12 @@ func (t *tool) generated(c *client, a object) (string, error) {
 	path := best.path
 	for _, ep := range t.endpoints {
 		for _, k := range ep.params {
-			path = strings.ReplaceAll(path, "{"+k+"}", str(a[k]))
+			path = strings.ReplaceAll(path, "{"+k+"}", conv.String(a[k]))
 			delete(a, k)
 		}
 	}
 	var raw json.RawMessage
-	v, err := c.send(best.method, path, a, body, nil, &raw)
+	v, err := c.Send(best.method, path, a, body, nil, &raw)
 	if text, ok := v.(string); ok {
 		return text, err
 	}
@@ -224,7 +227,7 @@ func (t *tool) generated(c *client, a object) (string, error) {
 		return "", err
 	}
 	if len(raw) == 0 {
-		return spacedJSON(v), nil
+		return conv.SpacedJSON(v), nil
 	}
-	return formatJSON(raw, true), nil
+	return conv.FormatJSON(raw, true), nil
 }

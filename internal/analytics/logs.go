@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package analytics
 
 import (
 	"cmp"
@@ -10,6 +10,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"opensearch-mcp-server-go/internal/conv"
 )
 
 const errorKeywords = "error err exception failed failure timeout panic fatal critical severe abort aborted aborting crash crashed broken corrupt corrupted invalid malformed unprocessable denied forbidden unauthorized conflict deadlock overflow underflow throttled disk_full insufficient retrying backpressure degraded unexpected unusual missing stale expired mismatch violation"
@@ -17,8 +19,8 @@ const errorKeywords = "error err exception failed failure timeout panic fatal cr
 var wildcardRun = regexp.MustCompile(`<\*>(\s+<\*>)+`)
 
 func simplify(pattern string) string { return wildcardRun.ReplaceAllString(pattern, "<*>") }
-func (p analysis) logs() (object, error) {
-	logField, trace, filter := str(p.args["logFieldName"]), str(p.args["traceFieldName"]), str(p.args["filter"])
+func (p analysis) logs() (conv.Object, error) {
+	logField, trace, filter := conv.String(p.args["logFieldName"]), conv.String(p.args["traceFieldName"]), conv.String(p.args["filter"])
 	if logField == "" {
 		return nil, errors.New("Missing required parameters: index, logFieldName, selectionTimeRangeStart, selectionTimeRangeEnd")
 	}
@@ -57,13 +59,13 @@ func (p analysis) logs() (object, error) {
 		if err != nil {
 			return nil, err
 		}
-		out := []object{}
+		out := []conv.Object{}
 		for _, v := range rows {
-			if r := list(v); len(r) == 3 {
-				out = append(out, object{"pattern": r[0], "count": r[1], "sampleLogs": r[2]})
+			if r := conv.List(v); len(r) == 3 {
+				out = append(out, conv.Object{"pattern": r[0], "count": r[1], "sampleLogs": r[2]})
 			}
 		}
-		return object{"logInsights": out}, nil
+		return conv.Object{"logInsights": out}, nil
 	}
 	if sequence {
 		rows, err := fetch(p.sel)
@@ -72,7 +74,7 @@ func (p analysis) logs() (object, error) {
 		}
 		sel := traces(rows)
 		if len(sel) == 0 {
-			return object{"BASE": object{}, "EXCEPTIONAL": object{}}, nil
+			return conv.Object{"BASE": conv.Object{}, "EXCEPTIONAL": conv.Object{}}, nil
 		}
 		rows, err = fetch(p.base)
 		if err != nil {
@@ -88,19 +90,19 @@ func (p analysis) logs() (object, error) {
 	if err != nil {
 		return nil, err
 	}
-	return object{"patternMapDifference": differences(patternCounts(base), patternCounts(sel))}, nil
+	return conv.Object{"patternMapDifference": differences(patternCounts(base), patternCounts(sel))}, nil
 }
 
 func patternCounts(rows []any) frequencies {
 	counts := frequencies{}
 	tokens := map[string]map[string]bool{}
 	for _, v := range rows {
-		r := list(v)
+		r := conv.List(v)
 		if len(r) != 2 {
 			continue
 		}
-		name := plain(r[1])
-		counts[name] = number(r[0])
+		name := conv.Plain(r[1])
+		counts[name] = conv.Number(r[0])
 		tokens[name] = map[string]bool{}
 		for _, word := range strings.Fields(name) {
 			tokens[name][word] = true
@@ -132,7 +134,7 @@ func patternCounts(rows []any) frequencies {
 	return out
 }
 
-func differences(base, sel frequencies) []object {
+func differences(base, sel frequencies) []conv.Object {
 	a, b := 0.0, 0.0
 	for _, v := range sel {
 		a += v
@@ -140,13 +142,13 @@ func differences(base, sel frequencies) []object {
 	for _, v := range base {
 		b += v
 	}
-	changed, fresh := []object{}, []object{}
+	changed, fresh := []conv.Object{}, []conv.Object{}
 	if a == 0 {
 		return changed
 	}
 	for _, k := range union(sel, nil) {
 		freq := sel[k] / a
-		r := object{"pattern": k, "base": 0, "selection": freq, "lift": nil}
+		r := conv.Object{"pattern": k, "base": 0, "selection": freq, "lift": nil}
 		old, known := base[k]
 		if !known {
 			fresh = append(fresh, r)
@@ -163,8 +165,8 @@ func differences(base, sel frequencies) []object {
 			changed = append(changed, r)
 		}
 	}
-	slices.SortStableFunc(changed, func(x, y object) int {
-		return cmp.Or(cmp.Compare(number(y["lift"]), number(x["lift"])), cmp.Compare(number(y["selection"]), number(x["selection"])))
+	slices.SortStableFunc(changed, func(x, y conv.Object) int {
+		return cmp.Or(cmp.Compare(conv.Number(y["lift"]), conv.Number(x["lift"])), cmp.Compare(conv.Number(y["selection"]), conv.Number(x["selection"])))
 	})
-	return append(changed[:min(10, len(changed))], top(fresh, 10, func(r object) float64 { return number(r["selection"]) })...)
+	return append(changed[:min(10, len(changed))], top(fresh, 10, func(r conv.Object) float64 { return conv.Number(r["selection"]) })...)
 }

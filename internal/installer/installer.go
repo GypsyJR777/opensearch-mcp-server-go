@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package installer
 
 import (
 	"bufio"
@@ -16,20 +16,22 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"opensearch-mcp-server-go/internal/conv"
 )
 
 const searchPrompt = "Before responding, search memory for relevant context about the topics in the current message using SearchMemoryTool. This ensures continuity across sessions."
 const savePrompt = "Before finishing, review the conversation for important facts, decisions, user preferences, or insights that should persist. Save each as a separate memory using SaveMemoryTool with appropriate tags."
 
-func readSettings(path string) (object, error) {
+func readSettings(path string) (conv.Object, error) {
 	b, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		return object{}, nil
+		return conv.Object{}, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	var v object
+	var v conv.Object
 	if err = json.Unmarshal(b, &v); err != nil {
 		return nil, err
 	}
@@ -39,7 +41,7 @@ func readSettings(path string) (object, error) {
 	return v, nil
 }
 
-func writeSettings(path string, v object) error {
+func writeSettings(path string, v conv.Object) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0755); err != nil {
 		return err
 	}
@@ -50,7 +52,7 @@ func writeSettings(path string, v object) error {
 	return os.WriteFile(path, append(b, '\n'), 0600)
 }
 
-func installHooks(args []string) error {
+func InstallHooks(args []string) error {
 	f := flag.NewFlagSet("install-hooks", flag.ContinueOnError)
 	client := f.String("client", "", "kiro, claude-code or cursor")
 	scope := f.String("scope", "workspace", "workspace or user")
@@ -79,8 +81,8 @@ func installHooks(args []string) error {
 	return nil
 }
 
-func hasHooks(hooks object) bool {
-	content := jsonText(hooks)
+func hasHooks(hooks conv.Object) bool {
+	content := conv.JSON(hooks)
 	for _, m := range regexp.MustCompile(`b64decode\('([A-Za-z0-9+/=]+)'\)`).FindAllStringSubmatch(content, -1) {
 		b, _ := base64.StdEncoding.DecodeString(m[1])
 		content += string(b)
@@ -99,7 +101,7 @@ func writeHooks(client, root string) error {
 			if _, err := os.Stat(path); err == nil {
 				continue
 			}
-			v := object{"name": h[1], "version": "1.0.0", "description": h[2] + " Installed by opensearch-mcp-server-go.", "when": object{"type": h[3]}, "then": object{"type": "askAgent", "prompt": h[4]}}
+			v := conv.Object{"name": h[1], "version": "1.0.0", "description": h[2] + " Installed by opensearch-mcp-server-go.", "when": conv.Object{"type": h[3]}, "then": conv.Object{"type": "askAgent", "prompt": h[4]}}
 			if err := writeSettings(path, v); err != nil {
 				return err
 			}
@@ -119,25 +121,25 @@ func writeHooks(client, root string) error {
 	if err != nil {
 		return err
 	}
-	hooks := obj(cfg["hooks"])
+	hooks := conv.Map(cfg["hooks"])
 	if hooks == nil {
-		hooks = object{}
+		hooks = conv.Object{}
 		cfg["hooks"] = hooks
 	}
 	if hasHooks(hooks) {
 		fmt.Println("All hooks already installed.")
 		return nil
 	}
-	add := func(k string, v object) { hooks[k] = append(list(hooks[k]), v) }
+	add := func(k string, v conv.Object) { hooks[k] = append(conv.List(hooks[k]), v) }
 	if client == "cursor" {
 		cfg["version"] = 1
-		add("sessionStart", object{"command": "echo '" + jsonText(object{"additional_context": searchPrompt}) + "'"})
-		add("stop", object{"command": "echo '" + jsonText(object{"followup_message": savePrompt}) + "'", "loop_limit": 1})
+		add("sessionStart", conv.Object{"command": "echo '" + conv.JSON(conv.Object{"additional_context": searchPrompt}) + "'"})
+		add("stop", conv.Object{"command": "echo '" + conv.JSON(conv.Object{"followup_message": savePrompt}) + "'", "loop_limit": 1})
 	} else {
-		cmd := func(s string) []object { return []object{{"type": "command", "command": s}} }
-		add("UserPromptSubmit", object{"matcher": "", "hooks": cmd("echo '" + searchPrompt + "'")})
-		stop := `if ! grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true'; then printf '%s' '` + jsonText(object{"decision": "block", "reason": savePrompt}) + "'; fi"
-		add("Stop", object{"hooks": cmd(stop)})
+		cmd := func(s string) []conv.Object { return []conv.Object{{"type": "command", "command": s}} }
+		add("UserPromptSubmit", conv.Object{"matcher": "", "hooks": cmd("echo '" + searchPrompt + "'")})
+		stop := `if ! grep -Eq '"stop_hook_active"[[:space:]]*:[[:space:]]*true'; then printf '%s' '` + conv.JSON(conv.Object{"decision": "block", "reason": savePrompt}) + "'; fi"
+		add("Stop", conv.Object{"hooks": cmd(stop)})
 	}
 	if err := writeSettings(path, cfg); err != nil {
 		return err
@@ -146,8 +148,8 @@ func writeHooks(client, root string) error {
 	return nil
 }
 
-func memoryConfig(endpoint, region, profile, local, git string) object {
-	vars := object{"OPENSEARCH_URL": endpoint, "AWS_REGION": region, "AWS_OPENSEARCH_SERVERLESS": "true", "MEMORY_TOOLS_ENABLED": "true", "OPENSEARCH_DISABLED_CATEGORIES": "core_tools,skills"}
+func memoryConfig(endpoint, region, profile, local, git string) conv.Object {
+	vars := conv.Object{"OPENSEARCH_URL": endpoint, "AWS_REGION": region, "AWS_OPENSEARCH_SERVERLESS": "true", "MEMORY_TOOLS_ENABLED": "true", "OPENSEARCH_DISABLED_CATEGORIES": "core_tools,skills"}
 	if profile != "" {
 		vars["AWS_PROFILE"] = profile
 	}
@@ -165,10 +167,10 @@ git clone -q -- "$1" "$dir"
 if [ -n "$2" ]; then git -C "$dir" checkout -q "$2"; fi
 go -C "$dir" run .`, "opensearch-mcp-server-go", repo, ref}
 	}
-	return object{"command": command, "args": args, "env": vars}
+	return conv.Object{"command": command, "args": args, "env": vars}
 }
 
-func installMemory(args []string) error {
+func InstallMemory(args []string) error {
 	var git, local string
 	for i := 0; i < len(args); i++ {
 		k, v, ok := strings.Cut(args[i], "=")
@@ -246,9 +248,9 @@ func installMemory(args []string) error {
 			}
 			return err
 		}
-		servers := obj(settings["mcpServers"])
+		servers := conv.Map(settings["mcpServers"])
 		if servers == nil {
-			servers = object{}
+			servers = conv.Object{}
 			settings["mcpServers"] = servers
 		}
 		if _, ok := servers["opensearch-memory"]; !ok {

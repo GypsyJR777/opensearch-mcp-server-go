@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package server
 
 import (
 	"cmp"
@@ -9,9 +9,6 @@ import (
 	_ "embed"
 	"encoding/json"
 	"fmt"
-	"github.com/google/jsonschema-go/jsonschema"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"go.yaml.in/yaml/v3"
 	"log/slog"
 	"maps"
 	"os"
@@ -19,6 +16,14 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/memory"
+	"opensearch-mcp-server-go/internal/opensearch"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"go.yaml.in/yaml/v3"
 )
 
 //go:embed registry.json
@@ -26,8 +31,8 @@ var registryData []byte
 
 type tool struct {
 	Key, Description, Operation string
-	Name                        string `json:"display_name"`
-	Schema                      object `json:"input_schema"`
+	Name                        string      `json:"display_name"`
+	Schema                      conv.Object `json:"input_schema"`
 	Annotations                 *mcp.ToolAnnotations
 	Methods                     string `json:"http_methods"`
 	Min                         string `json:"min_version"`
@@ -40,12 +45,12 @@ type tool struct {
 	category                    string
 	endpoints                   []endpoint
 	validation                  *jsonschema.Resolved
-	fields                      object
+	fields                      conv.Object
 	required                    []string
 }
 
 type catalog struct {
-	Base            object
+	Base            conv.Object
 	Categories      map[string][]string
 	Serverless      []string
 	Dynamic, Skills string
@@ -56,26 +61,35 @@ type options struct {
 	mode, profile, file, transport, host, logFormat string
 	port                                            int
 	debug                                           bool
-	overrides                                       object
+	overrides                                       conv.Object
 }
 
 type app struct {
 	options
 	catalog
-	config                 object
-	clusters               map[string]object
-	clusterNames           []string
-	dynamic, header, write bool
-	instructions           string
-	enabled                map[string]*tool
-	advertised             []*mcp.Tool
-	oauth                  *oauthConfig
+	config       conv.Object
+	backend      opensearch.Config
+	clusterNames []string
+	write        bool
+	instructions string
+	enabled      map[string]*tool
+	advertised   []*mcp.Tool
 }
 
 func loadApp(opts options) (*app, error) {
-	s := &app{options: opts, config: object{}, clusters: map[string]object{}, clusterNames: []string{}, enabled: map[string]*tool{}, advertised: []*mcp.Tool{}}
+	s := &app{
+		options:      opts,
+		config:       conv.Object{},
+		clusterNames: []string{},
+		enabled:      map[string]*tool{},
+		advertised:   []*mcp.Tool{},
+	}
 	if err := json.Unmarshal(registryData, &s.catalog); err != nil {
 		return nil, err
+	}
+	s.backend = opensearch.Config{
+		Mode: opts.mode, Profile: opts.profile,
+		Base: s.Base, Clusters: map[string]conv.Object{},
 	}
 	if opts.file != "" {
 		data, err := os.ReadFile(opts.file)
@@ -89,32 +103,32 @@ func loadApp(opts options) (*app, error) {
 			slog.Error("Error loading tool config file", "error", err)
 		}
 		if opts.mode == "multi" {
-			clusters := obj(s.config["clusters"])
+			clusters := conv.Map(s.config["clusters"])
 			for _, name := range yamlKeys(data, "clusters") {
-				c := obj(clusters[name])
+				c := conv.Map(clusters[name])
 				if _, ok := c["opensearch_url"].(string); !ok {
 					slog.Warn("Missing opensearch_url for cluster", "cluster", name)
 					continue
 				}
-				s.clusters[name] = c
+				s.backend.Clusters[name] = c
 				s.clusterNames = append(s.clusterNames, name)
 			}
 		}
 	}
-	s.header = on("OPENSEARCH_HEADER_AUTH")
-	switch strings.ToLower(env("OPENSEARCH_DYNAMIC_CONNECTION")) {
+	s.backend.HeaderAuth = conv.EnvEnabled("OPENSEARCH_HEADER_AUTH")
+	switch strings.ToLower(conv.Env("OPENSEARCH_DYNAMIC_CONNECTION")) {
 	case "true", "1":
-		s.dynamic = true
+		s.backend.Dynamic = true
 	case "false", "0":
 	default:
-		s.dynamic = env("OPENSEARCH_URL") == "" && len(s.clusters) == 0
+		s.backend.Dynamic = conv.Env("OPENSEARCH_URL") == "" && len(s.backend.Clusters) == 0
 	}
 	allowWrite, provided := os.LookupEnv("OPENSEARCH_SETTINGS_ALLOW_WRITE")
 	s.write = !provided || strings.EqualFold(allowWrite, "true")
-	if v := get(s.config, "tool_filters", "settings", "allow_write"); v != nil {
-		s.write = flagValue(v)
+	if v := conv.Get(s.config, "tool_filters", "settings", "allow_write"); v != nil {
+		s.write = conv.Bool(v)
 	}
-	if !on("MEMORY_TOOLS_ENABLED") {
+	if !conv.EnvEnabled("MEMORY_TOOLS_ENABLED") {
 		s.Tools = slices.DeleteFunc(s.Tools, func(t *tool) bool { return t.Memory })
 	}
 	return s, nil
@@ -141,43 +155,43 @@ func yamlKeys(data []byte, section string) []string {
 var validName = regexp.MustCompile("^[a-zA-Z0-9_-]+$")
 
 func (s *app) customize() error {
-	settings := obj(s.config["tools"])
+	settings := conv.Map(s.config["tools"])
 	if len(settings) == 0 {
 		settings = s.overrides
 	}
-	container := cmp.Or(str(get(s.config, "agentic_memory", "memory_container_id")), env("OPENSEARCH_MEMORY_CONTAINER_ID"))
+	container := cmp.Or(conv.String(conv.Get(s.config, "agentic_memory", "memory_container_id")), conv.Env("OPENSEARCH_MEMORY_CONTAINER_ID"))
 	known := map[string]bool{}
 	used := map[string]bool{}
 	for _, t := range s.Tools {
 		known[t.Key] = true
-		p := obj(t.Schema["properties"])
+		p := conv.Map(t.Schema["properties"])
 		if t.Connection {
 			for k, v := range s.Base {
 				if p[k] == nil {
-					p[k] = maps.Clone(obj(v))
+					p[k] = maps.Clone(conv.Map(v))
 				}
 			}
 		}
 		if container != "" && p["memory_container_id"] != nil {
-			obj(p["memory_container_id"])["default"] = container
+			conv.Map(p["memory_container_id"])["default"] = container
 			removeRequired(t.Schema, "memory_container_id")
 		}
 		t.Limit = 100
-		for k, v := range obj(settings[t.Key]) {
+		for k, v := range conv.Map(settings[t.Key]) {
 			switch k {
 			case "display_name":
-				t.Name = str(v)
+				t.Name = conv.String(v)
 			case "description":
-				t.Description = str(v)
+				t.Description = conv.String(v)
 			case "max_size_limit":
-				t.Limit = integer(v)
+				t.Limit = conv.Int(v)
 			case "args":
-				for field, d := range obj(v) {
+				for field, d := range conv.Map(v) {
 					if p[field] == nil {
 						return fmt.Errorf("Argument '%s' does not exist on tool '%s'.", field, t.Key)
 					}
-					if obj(d) != nil && len(obj(s.config["tools"])) == 0 {
-						d = get(d, "description")
+					if conv.Map(d) != nil && len(conv.Map(s.config["tools"])) == 0 {
+						d = conv.Get(d, "description")
 						if d == nil {
 							continue
 						}
@@ -185,7 +199,7 @@ func (s *app) customize() error {
 					if _, ok := d.(string); !ok {
 						return fmt.Errorf("Description for argument '%s' in tool '%s' must be a string.", field, t.Key)
 					}
-					obj(p[field])["description"] = d
+					conv.Map(p[field])["description"] = d
 				}
 			default:
 				return fmt.Errorf("Invalid field '%s' for tool '%s' in config file.", k, t.Key)
@@ -207,19 +221,19 @@ func (s *app) customize() error {
 	return nil
 }
 
-func removeRequired(schema object, field string) {
+func removeRequired(schema conv.Object, field string) {
 	if schema["required"] == nil {
 		return
 	}
-	r := names(schema["required"])
+	r := conv.Names(schema["required"])
 	schema["required"] = slices.DeleteFunc(r, func(k string) bool { return k == field })
 }
 
 func (s *app) filterValues(key string) []string {
 	if s.file != "" {
-		return names(get(s.config, "tool_filters", key))
+		return conv.Names(conv.Get(s.config, "tool_filters", key))
 	}
-	return split(env("OPENSEARCH_" + strings.ToUpper(key)))
+	return conv.Split(conv.Env("OPENSEARCH_" + strings.ToUpper(key)))
 }
 
 func (s *app) categories() (map[string][]string, map[string]string) {
@@ -234,14 +248,14 @@ func (s *app) categories() (map[string][]string, map[string]string) {
 			}
 		}
 	}
-	custom := obj(s.config["tool_category"])
+	custom := conv.Map(s.config["tool_category"])
 	if s.file == "" {
-		_ = json.Unmarshal([]byte(env("OPENSEARCH_TOOL_CATEGORIES")), &custom)
+		_ = json.Unmarshal([]byte(conv.Env("OPENSEARCH_TOOL_CATEGORIES")), &custom)
 	}
 	for k, v := range custom {
-		cats[k] = names(v)
+		cats[k] = conv.Names(v)
 	}
-	for _, k := range append(order, keys(custom)...) {
+	for _, k := range append(order, conv.Keys(custom)...) {
 		for _, dn := range cats[k] {
 			stamp[strings.ToLower(dn)] = k
 		}
@@ -288,27 +302,27 @@ func (s *app) register(ctx context.Context) error {
 	}
 	cats, stamp := s.categories()
 	include, exclude := s.selection("enabled", cats), s.selection("disabled", cats)
-	exempt := split(env("OPENSEARCH_SETTINGS_ALLOW_WRITE_CATEGORIES"))
+	exempt := conv.Split(conv.Env("OPENSEARCH_SETTINGS_ALLOW_WRITE_CATEGORIES"))
 	if s.file != "" {
-		exempt = names(get(s.config, "tool_filters", "settings", "allow_write_categories"))
+		exempt = conv.Names(conv.Get(s.config, "tool_filters", "settings", "allow_write_categories"))
 	}
 	allowed := byCategory(cats, exempt)
 	var instructions []string
 	version := ""
-	serverless := s.serverless(nil, nil)
+	serverless := s.backend.Serverless(nil, nil)
 	if s.mode == "single" {
-		if s.dynamic && !s.header {
+		if s.backend.Dynamic && !s.backend.HeaderAuth {
 			instructions = append(instructions, s.Dynamic)
 		}
-		if c, err := s.connect(ctx, nil, nil); err == nil {
-			version = c.version()
+		if c, err := s.backend.Connect(ctx, nil, nil); err == nil {
+			version = c.Version()
 			slog.Debug("Connected OpenSearch version", "version", version)
-			c.close()
+			c.Close()
 		}
 	} else {
-		serverless = len(s.clusters) > 0
-		for _, c := range s.clusters {
-			serverless = serverless && flagValue(c["is_serverless"])
+		serverless = len(s.backend.Clusters) > 0
+		for _, c := range s.backend.Clusters {
+			serverless = serverless && conv.Bool(c["is_serverless"])
 		}
 	}
 	hasSkills := func(c []string) bool { return containsName(c, "skills") || containsName(c, "analytics") }
@@ -329,25 +343,25 @@ func (s *app) register(ctx context.Context) error {
 			}
 		}
 		// Validate against the full schema, including connection fields hidden from the client.
-		t.fields = maps.Clone(obj(t.Schema["properties"]))
-		t.required = slices.Clone(names(t.Schema["required"]))
+		t.fields = maps.Clone(conv.Map(t.Schema["properties"]))
+		t.required = slices.Clone(conv.Names(t.Schema["required"]))
 		var schema jsonschema.Schema
-		if err := asJSON(t.Schema, &schema); err != nil {
+		if err := conv.Convert(t.Schema, &schema); err != nil {
 			return fmt.Errorf("%s: %w", t.Name, err)
 		}
 		var err error
 		if t.validation, err = schema.Resolve(nil); err != nil {
 			return fmt.Errorf("%s: %w", t.Name, err)
 		}
-		props := obj(t.Schema["properties"])
+		props := conv.Map(t.Schema["properties"])
 		for k := range s.Base {
-			if (s.mode == "single" && k == "opensearch_cluster_name") || (k != "opensearch_cluster_name" && (s.mode == "multi" || s.header || !s.dynamic)) {
+			if (s.mode == "single" && k == "opensearch_cluster_name") || (k != "opensearch_cluster_name" && (s.mode == "multi" || s.backend.HeaderAuth || !s.backend.Dynamic)) {
 				delete(props, k)
 				removeRequired(t.Schema, k)
 			}
 		}
-		if props["opensearch_url"] != nil && env("OPENSEARCH_URL") == "" {
-			t.Schema["required"] = append(names(t.Schema["required"]), "opensearch_url")
+		if props["opensearch_url"] != nil && conv.Env("OPENSEARCH_URL") == "" {
+			t.Schema["required"] = append(conv.Names(t.Schema["required"]), "opensearch_url")
 		}
 		t.category = stamp[strings.ToLower(t.Name)]
 		m := &mcp.Tool{Name: t.Name, Description: t.Description, Annotations: t.Annotations, InputSchema: t.Schema}
@@ -385,8 +399,8 @@ func (t *tool) compatible(v string) bool {
 	return lower >= 0 && slices.Compare(parts, versionParts(cmp.Or(t.Max, "99.99.99"))) <= 0
 }
 
-func (s *app) arguments(t *tool, raw []byte) (object, error) {
-	a := object{}
+func (s *app) arguments(t *tool, raw []byte) (conv.Object, error) {
+	a := conv.Object{}
 	if len(raw) > 0 {
 		decoder := json.NewDecoder(strings.NewReader(string(raw)))
 		decoder.UseNumber()
@@ -395,9 +409,9 @@ func (s *app) arguments(t *tool, raw []byte) (object, error) {
 		}
 	}
 	if a == nil {
-		a = object{}
+		a = conv.Object{}
 	}
-	if fallback := get(t.fields, "memory_container_id", "default"); fallback != nil && str(a["memory_container_id"]) == "" {
+	if fallback := conv.Get(t.fields, "memory_container_id", "default"); fallback != nil && conv.String(a["memory_container_id"]) == "" {
 		a["memory_container_id"] = fallback
 	}
 	if t.fields["type"] != nil && a["type"] == nil && a["memory_type"] != nil {
@@ -420,27 +434,27 @@ func (s *app) arguments(t *tool, raw []byte) (object, error) {
 		if len(missing) > 1 {
 			suffix = "s"
 		}
-		return nil, fmt.Errorf("Missing required field%s: %s\n\nProvided: %s", suffix, strings.Join(missing, ", "), repr(a))
+		return nil, fmt.Errorf("Missing required field%s: %s\n\nProvided: %s", suffix, strings.Join(missing, ", "), conv.Repr(a))
 	}
 	for k, v := range a {
-		f := obj(t.fields[k])
+		f := conv.Map(t.fields[k])
 		if f == nil {
 			delete(a, k)
 			continue
 		}
-		if union := list(f["anyOf"]); len(union) > 0 {
-			f = obj(union[0])
+		if union := conv.List(f["anyOf"]); len(union) > 0 {
+			f = conv.Map(union[0])
 		}
 		switch f["type"] {
 		case "integer", "number":
-			if n, err := strconv.ParseFloat(strings.TrimSpace(str(v)), 64); err == nil {
+			if n, err := strconv.ParseFloat(strings.TrimSpace(conv.String(v)), 64); err == nil {
 				a[k] = n
 			} else if _, ok := v.(string); ok && f["type"] == "integer" {
 				// Keep the validation message exposed by the original MCP server.
-				return nil, fmt.Errorf("1 validation error for %s\n%s\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value=%s, input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_parsing", t.Schema["title"], k, repr(v))
+				return nil, fmt.Errorf("1 validation error for %s\n%s\n  Input should be a valid integer, unable to parse string as an integer [type=int_parsing, input_value=%s, input_type=str]\n    For further information visit https://errors.pydantic.dev/2.14/v/int_parsing", t.Schema["title"], k, conv.Repr(v))
 			}
 		case "boolean":
-			switch strings.ToLower(str(v)) {
+			switch strings.ToLower(conv.String(v)) {
 			case "on", "true", "yes", "y", "1", "t":
 				a[k] = true
 			case "off", "false", "no", "n", "0", "f":
@@ -451,12 +465,12 @@ func (s *app) arguments(t *tool, raw []byte) (object, error) {
 	if err := t.validation.Validate(a); err != nil {
 		return nil, err
 	}
-	if err := validateMemory(t.Key, a); err != nil {
+	if err := memory.Validate(t.Key, a); err != nil {
 		return nil, err
 	}
 	for k, f := range t.fields {
-		if _, ok := a[k]; !ok && get(f, "default") != nil {
-			a[k] = get(f, "default")
+		if _, ok := a[k]; !ok && conv.Get(f, "default") != nil {
+			a[k] = conv.Get(f, "default")
 		}
 	}
 	return a, nil

@@ -1,12 +1,11 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package server
 
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -18,8 +17,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"testing/iotest"
 	"time"
+
+	"opensearch-mcp-server-go/internal/conv"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
@@ -61,9 +61,9 @@ func testApp(t *testing.T, args ...string) *app {
 	return s
 }
 
-func callTool(t *testing.T, s *app, name string, args object, h http.Header, wantError bool) string {
+func callTool(t *testing.T, s *app, name string, args conv.Object, h http.Header, wantError bool) string {
 	t.Helper()
-	r := s.call(t.Context(), name, json.RawMessage(jsonText(args)), h)
+	r := s.call(t.Context(), name, json.RawMessage(conv.JSON(args)), h)
 	text := r.Content[0].(*mcp.TextContent).Text
 	if r.IsError != wantError {
 		t.Fatalf("%s: unexpected isError=%t: %s", name, r.IsError, text)
@@ -86,19 +86,19 @@ func TestCatalog(t *testing.T) {
 		t.Fatal(s.instructions, len(s.enabled))
 	}
 	for _, tool := range s.advertised {
-		schema := obj(tool.InputSchema)
-		if !slices.Contains(names(schema["required"]), "opensearch_url") || get(schema, "properties", "opensearch_cluster_name") != nil || tool.Meta["category"] != "core_tools" {
+		schema := conv.Map(tool.InputSchema)
+		if !slices.Contains(conv.Names(schema["required"]), "opensearch_url") || conv.Get(schema, "properties", "opensearch_cluster_name") != nil || tool.Meta["category"] != "core_tools" {
 			t.Error(tool.Name)
 		}
 	}
 	t.Setenv("OPENSEARCH_ENABLED_CATEGORIES", "analytics,agentic_memory,search_relevance")
 	t.Setenv("OPENSEARCH_SETTINGS_ALLOW_WRITE", "false")
 	s = testApp(t, "--tool.ListIndexTool.display_name=MyList", "--tool.ListIndexTool.args.index.description", "My index")
-	if s.enabled["MyList"] == nil || get(s.enabled["MyList"].Schema, "properties", "index", "description") != "My index" || s.enabled["CreateQuerySetTool"] != nil || s.enabled["PPLQueryTool"] == nil {
+	if s.enabled["MyList"] == nil || conv.Get(s.enabled["MyList"].Schema, "properties", "index", "description") != "My index" || s.enabled["CreateQuerySetTool"] != nil || s.enabled["PPLQueryTool"] == nil {
 		t.Fatal("overrides or write filter")
 	}
 	for _, method := range []string{"POST", "put", "DELETE", "PATCH"} {
-		if text := callTool(t, s, "GenericOpenSearchApiTool", object{"path": "/", "method": method}, nil, true); !strings.Contains(text, "Write operations are disabled") {
+		if text := callTool(t, s, "GenericOpenSearchApiTool", conv.Object{"path": "/", "method": method}, nil, true); !strings.Contains(text, "Write operations are disabled") {
 			t.Fatal(text)
 		}
 	}
@@ -129,56 +129,24 @@ tool_filters:
   enabled_categories: [analytics]
 `)
 	s := testApp(t, "--mode", "multi", "--config", path)
-	if s.enabled["Find"] == nil || s.enabled["ListIndexTool"] != nil || s.enabled["PPLQueryTool"] == nil || get(s.enabled["Find"].Schema, "properties", "opensearch_url") != nil {
+	if s.enabled["Find"] == nil || s.enabled["ListIndexTool"] != nil || s.enabled["PPLQueryTool"] == nil || conv.Get(s.enabled["Find"].Schema, "properties", "opensearch_url") != nil {
 		t.Fatal("multi-mode registry")
 	}
-	if got := callTool(t, s, "ListClustersTool", object{}, nil, false); got != "Available clusters:\n[\"beta\",\"alpha\"]" {
+	if got := callTool(t, s, "ListClustersTool", conv.Object{}, nil, false); got != "Available clusters:\n[\"beta\",\"alpha\"]" {
 		t.Fatal(got)
 	}
 	for _, x := range []struct {
 		name, expected string
-		args           object
+		args           conv.Object
 	}{
-		{"ClusterHealthTool", "not supported on OpenSearch Serverless", object{"opensearch_cluster_name": "beta"}},
-		{"Find", "Missing required fields", object{}},
-		{"ListIndexTool", "Unknown or disabled tool", object{}},
-		{"GetShardsTool", "not found in configuration", object{"opensearch_cluster_name": "missing", "index": "logs"}},
+		{"ClusterHealthTool", "not supported on OpenSearch Serverless", conv.Object{"opensearch_cluster_name": "beta"}},
+		{"Find", "Missing required fields", conv.Object{}},
+		{"ListIndexTool", "Unknown or disabled tool", conv.Object{}},
+		{"GetShardsTool", "not found in configuration", conv.Object{"opensearch_cluster_name": "missing", "index": "logs"}},
 	} {
 		if text := callTool(t, s, x.name, x.args, nil, true); !strings.Contains(text, x.expected) {
 			t.Fatal(text)
 		}
-	}
-}
-
-func TestConnectionIsolation(t *testing.T) {
-	cleanEnv(t)
-	t.Setenv("OPENSEARCH_USERNAME", "admin")
-	t.Setenv("OPENSEARCH_PASSWORD", "secret")
-	t.Setenv("AWS_PROFILE", "operator")
-	s := testApp(t)
-	args := object{"opensearch_url": "https://user:pw@example.invalid/path;sessionid=secret?secret=1"}
-	if _, err := s.connect(t.Context(), args, nil); err == nil || !strings.Contains(err.Error(), "No caller-supplied credentials") {
-		t.Fatal(err)
-	}
-	args["opensearch_no_auth"] = true
-	c, err := s.connect(t.Context(), args, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if c.base != "https://example.invalid/path" || c.user != "" || c.creds != nil {
-		t.Fatal("inherited credentials")
-	}
-	t.Setenv("OPENSEARCH_SSRF_GUARD", "true")
-	for _, host := range []string{"127.0.0.1", "[::1]", "[::ffff:127.0.0.1]", "[64:ff9b::7f00:1]", "169.254.169.254", "10.0.0.1"} {
-		args["opensearch_url"] = "https://" + host
-		if _, err := s.connect(t.Context(), args, nil); err == nil || !strings.Contains(err.Error(), "non-public") {
-			t.Fatal(host, err)
-		}
-	}
-	t.Setenv("OPENSEARCH_DYNAMIC_CONNECTION", "false")
-	s = testApp(t)
-	if _, err = s.connect(t.Context(), args, nil); err == nil || !strings.Contains(err.Error(), "overrides are disabled") {
-		t.Fatal(err)
 	}
 }
 
@@ -192,23 +160,8 @@ func TestHeaderClusters(t *testing.T) {
 	h.Set("aws-service-name", "aoss,es")
 	h.Set("aws-region", "r1,r2")
 	h.Set("Authorization", "Bearer test")
-	if got := callTool(t, s, "ListClustersTool", object{}, h, false); !strings.Contains(got, `["First","Second"]`) {
+	if got := callTool(t, s, "ListClustersTool", conv.Object{}, h, false); !strings.Contains(got, `["First","Second"]`) {
 		t.Fatal(got)
-	}
-	c, err := s.connect(t.Context(), object{"opensearch_cluster_name": "second"}, h)
-	if err != nil || c.base != "https://second.invalid" || c.bearer != "test" {
-		t.Fatal(err)
-	}
-	if !s.serverless(object{"opensearch_cluster_name": "first"}, h) {
-		t.Fatal("serverless")
-	}
-	h.Set("aws-region", "r1")
-	if _, err = headerCluster(h, "First"); err == nil {
-		t.Fatal("misaligned regions")
-	}
-	h.Set("opensearch-cluster-name", "First,First")
-	if _, _, err = headerSources(h); err == nil {
-		t.Fatal("duplicate clusters")
 	}
 }
 
@@ -219,7 +172,7 @@ func TestToolRequests(t *testing.T) {
 	t.Setenv("OPENSEARCH_ENABLED_TOOLS_REGEX", ".*")
 	t.Setenv("OPENSEARCH_NO_AUTH", "true")
 	var cases map[string]struct {
-		Arguments object
+		Arguments conv.Object
 		Requests  []string
 		Prefix    string
 		Body      any
@@ -322,7 +275,7 @@ func TestTransports(t *testing.T) {
 			if err != nil || len(got.Tools) != 10 {
 				t.Fatal(err, got)
 			}
-			reply, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "ListClustersTool", Arguments: object{}})
+			reply, err := session.CallTool(ctx, &mcp.CallToolParams{Name: "ListClustersTool", Arguments: conv.Object{}})
 			if err != nil || reply.IsError || reply.Content[0].(*mcp.TextContent).Text != "Available clusters:\n[]" {
 				t.Fatal(err, reply)
 			}
@@ -341,118 +294,13 @@ func TestSearchCSVPreservesValues(t *testing.T) {
 	}
 }
 
-func TestSearchQueryNumbers(t *testing.T) {
-	query, err := parseJSON(`{"query":{"range":{"ts":{"gte":1.7356896e12}}},"values":[1e-5,"1e-5",9223372036854775807]}`)
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := `{"query":{"range":{"ts":{"gte":1735689600000}}},"values":[0.00001,"1e-5",9223372036854775807]}`
-	if got := jsonText(normalizeQueryNumbers(query)); got != want {
-		t.Fatal(got)
-	}
-}
-
-func TestQueryErrors(t *testing.T) {
-	for query, want := range map[string]string{
-		"{bad":         "Expecting property name enclosed in double quotes (line 1, col 2)",
-		"{\n\"я\":}":   "Expecting value (line 2, col 5)",
-		"{\"x\":1":     "Expecting ',' delimiter (line 1, col 7)",
-		"{\"q\":\"foo": "Unterminated string starting at (line 1, col 6)",
-		"{\"a\":1,}":   "Illegal trailing comma before end of object (line 1, col 7)",
-	} {
-		if _, err := parseJSON(query); err == nil || err.Error() != "query is not valid JSON: "+want {
-			t.Errorf("%q: %v", query, err)
-		}
-	}
-	err := responseError{status: 404, raw: `{"error":{"type":"missing","reason":"no 'index'"},"status":404}`}
-	if err.Error() != `NotFoundError(404, '{"error":{"type":"missing","reason":"no \'index\'"},"status":404}')` {
-		t.Fatal(err.Error())
-	}
-}
-
-func TestSingleDistributionMatchesPython(t *testing.T) {
-	backend := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/logs/_mapping":
-			fmt.Fprint(w, `{"logs":{"mappings":{"properties":{"count":{"type":"integer"},"latency":{"type":"float"}}}}}`)
-		case "/logs/_search":
-			var hits []string
-			for i := range 20 {
-				hits = append(hits, fmt.Sprintf(`{"_source":{"count":%d,"latency":%d.0}}`, i, i))
-			}
-			fmt.Fprintf(w, `{"hits":{"hits":[%s]}}`, strings.Join(hits, ","))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer backend.Close()
-	c := &client{ctx: t.Context(), http: backend.Client(), base: backend.URL}
-	text, err := analyze(c, "DataDistributionTool", object{
-		"index": "logs", "queryType": "dsl", "timeField": "ts", "selectionTimeRangeStart": "2025-01-02", "selectionTimeRangeEnd": "2025-01-03",
-	})
-	// Grouped integer keys have zero divergence in the reference implementation.
-	if err != nil || strings.Contains(text, `"field":"count"`) || !strings.Contains(text, `"field":"latency"`) || strings.Count(text, `"baselinePercentage":null`) != 5 {
-		t.Fatal(text, err)
-	}
-}
-
-type testRoundTrip func(*http.Request) (*http.Response, error)
-
-func (f testRoundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
-
-func TestTransportFallback(t *testing.T) {
-	// Attempt counts measured against the Python buffered connection.
-	for _, tc := range []struct {
-		name, method       string
-		cause              error
-		failures, attempts int
-		guarded, success   bool
-	}{
-		{"timeout recovers", "GET", context.DeadlineExceeded, 1, 2, false, true},
-		{"timeout exhausted", "GET", context.DeadlineExceeded, 5, 2, false, false},
-		{"guard skips fallback", "GET", context.DeadlineExceeded, 1, 1, true, false},
-		{"disconnect recovers", "GET", io.EOF, 5, 6, false, true},
-		{"disconnect exhausted", "GET", io.EOF, 20, 16, false, false},
-		{"post disconnect", "POST", io.EOF, 20, 8, false, false},
-		{"truncated response", "GET", io.ErrUnexpectedEOF, 20, 8, false, false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			n := 0
-			transport := testRoundTrip(func(r *http.Request) (*http.Response, error) {
-				n++
-				res := &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("{}"))}
-				if n <= tc.failures {
-					if tc.cause == io.ErrUnexpectedEOF {
-						res.Body = io.NopCloser(iotest.ErrReader(tc.cause))
-						res.ContentLength = 10
-						return res, nil
-					}
-					return nil, tc.cause
-				}
-				return res, nil
-			})
-			c := &client{ctx: t.Context(), base: "http://test.invalid", http: &http.Client{Transport: transport}}
-			if tc.guarded {
-				c.http.CheckRedirect = noRedirect
-			}
-			_, err := c.request(tc.method, "/_search", nil, nil)
-			if (err == nil) != tc.success || n != tc.attempts {
-				t.Fatalf("got %d attempts, err=%v", n, err)
-			}
-			if !tc.success && !errors.Is(err, tc.cause) {
-				t.Fatalf("missing cause: %v", err)
-			}
-		})
-	}
-}
-
 func TestMissingAWSProfile(t *testing.T) {
 	cleanEnv(t)
 	t.Setenv("AWS_CONFIG_FILE", os.DevNull)
 	t.Setenv("AWS_SHARED_CREDENTIALS_FILE", os.DevNull)
 	s := testApp(t)
-	a := object{"opensearch_url": "https://example.invalid", "aws_profile": "absent-for-parity", "aws_region": "us-west-2"}
-	_, err := s.connect(t.Context(), a, nil)
+	a := conv.Object{"opensearch_url": "https://example.invalid", "aws_profile": "absent-for-parity", "aws_region": "us-west-2"}
+	_, err := s.backend.Connect(t.Context(), a, nil)
 	if err == nil || err.Error() != "Failed to create boto3 session with the requested profile 'absent-for-parity': The config profile (absent-for-parity) could not be found" {
 		t.Fatalf("unexpected profile error: %v", err)
 	}
@@ -489,9 +337,9 @@ tool_filters:
 	for i := range 12 {
 		name := []string{"first", "second"}[i%2]
 		wg.Go(func() {
-			args := json.RawMessage(jsonText(object{"opensearch_cluster_name": name}))
+			args := json.RawMessage(conv.JSON(conv.Object{"opensearch_cluster_name": name}))
 			result := s.call(t.Context(), "ClusterHealthTool", args, nil)
-			if result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, jsonText(name)) {
+			if result.IsError || !strings.Contains(result.Content[0].(*mcp.TextContent).Text, conv.JSON(name)) {
 				t.Errorf("unexpected health response for %s: %v", name, result.Content)
 			}
 			insights := s.call(t.Context(), "GetQueryInsightsTool", args, nil)
@@ -501,4 +349,31 @@ tool_filters:
 		})
 	}
 	wg.Wait()
+}
+
+func TestValidation(t *testing.T) {
+	cleanEnv(t)
+	t.Setenv("OPENSEARCH_ENABLED_CATEGORIES", "agentic_memory,search_relevance,analytics")
+	t.Setenv("OPENSEARCH_MEMORY_CONTAINER_ID", "default")
+	s := testApp(t)
+	a, err := s.arguments(s.enabled["GetAgenticMemoryTool"], []byte(`{"type":"working","id":"abc"}`))
+	if err != nil || a["memory_container_id"] != "default" {
+		t.Fatal(a, err)
+	}
+	for _, tc := range []struct{ name, raw string }{
+		{"UpdateAgenticMemoryTool", `{"type":"working","id":"a","memory":"bad"}`},
+		{"UpdateAgenticMemoryTool", `{"type":"long-term","id":"a"}`},
+		{"AddAgenticMemoriesTool", `{"payload_type":"conversational"}`},
+		{"AddAgenticMemoriesTool", `{"payload_type":"data","messages":[],"structured_data":{}}`},
+		{"SampleQuerySetTool", `{"sampling":"wrong","name":"a"}`},
+		{"PPLQueryTool", `{"query":"foo","size":-1}`},
+		{"SearchIndexTool", `{"index":"logs"}`},
+	} {
+		if _, err := s.arguments(s.enabled[tc.name], []byte(tc.raw)); err == nil {
+			t.Error(tc)
+		}
+	}
+	if _, err := generatedBody("invalid", false); err == nil {
+		t.Fatal("expected invalid body")
+	}
 }

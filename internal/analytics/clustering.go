@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package analytics
 
 import (
 	"errors"
@@ -9,6 +9,8 @@ import (
 	"math/rand/v2"
 	"slices"
 	"strings"
+
+	"opensearch-mcp-server-go/internal/conv"
 )
 
 type vector map[string]float64
@@ -22,11 +24,11 @@ func traces(rows []any) []trace {
 	var out []trace
 	byID := map[string]int{}
 	for _, v := range rows {
-		r := list(v)
+		r := conv.List(v)
 		if len(r) < 2 {
 			continue
 		}
-		id, pattern := plain(r[0]), simplify(plain(r[1]))
+		id, pattern := conv.Plain(r[0]), simplify(conv.Plain(r[1]))
 		i, ok := byID[id]
 		if !ok {
 			i = len(out)
@@ -84,7 +86,7 @@ func similar(t trace, others []trace) bool {
 	return false
 }
 
-func compareTraces(base, sel []trace) (object, error) {
+func compareTraces(base, sel []trace) (conv.Object, error) {
 	for _, set := range [][]trace{base, sel} {
 		for _, t := range set {
 			if t.id == "" {
@@ -94,7 +96,7 @@ func compareTraces(base, sel []trace) (object, error) {
 	}
 	counts := vectorize(base, nil)
 	vectorize(sel, counts)
-	normal, exceptional := object{}, object{}
+	normal, exceptional := conv.Object{}, conv.Object{}
 	reps := representatives(base)
 	for _, t := range reps {
 		normal[t.id] = strings.Join(t.patterns, " -> ")
@@ -104,7 +106,7 @@ func compareTraces(base, sel []trace) (object, error) {
 			exceptional[t.id] = strings.Join(t.patterns, " -> ")
 		}
 	}
-	return object{"BASE": normal, "EXCEPTIONAL": exceptional}, nil
+	return conv.Object{"BASE": normal, "EXCEPTIONAL": exceptional}, nil
 }
 
 func representatives(data []trace) []trace {

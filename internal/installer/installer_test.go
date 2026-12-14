@@ -1,13 +1,15 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package installer
 
 import (
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"opensearch-mcp-server-go/internal/conv"
 )
 
 func TestHooks(t *testing.T) {
@@ -16,7 +18,7 @@ func TestHooks(t *testing.T) {
 			dir := t.TempDir()
 			path := filepath.Join(dir, file)
 			if client != "kiro" {
-				if err := writeSettings(path, object{"preserve": true}); err != nil {
+				if err := writeSettings(path, conv.Object{"preserve": true}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -62,7 +64,7 @@ func TestMemoryInstaller(t *testing.T) {
 	defer func() { os.Stdin = original }()
 	_, _ = out.WriteString("https://collection.us-east-2.aoss.amazonaws.com\n\nprofile\ny\ny\ny\n")
 	out.Close()
-	if err := installMemory([]string{"--from-local", "."}); err != nil {
+	if err := InstallMemory([]string{"--from-local", "."}); err != nil {
 		t.Fatal(err)
 	}
 	for _, path := range []string{".kiro/settings/mcp.json", ".claude.json", ".cursor/mcp.json"} {
@@ -70,11 +72,11 @@ func TestMemoryInstaller(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		block := get(cfg, "mcpServers", "opensearch-memory")
-		if get(block, "command") != "go" || get(block, "env", "AWS_REGION") != "us-east-2" || get(block, "env", "AWS_PROFILE") != "profile" {
+		block := conv.Get(cfg, "mcpServers", "opensearch-memory")
+		if conv.Get(block, "command") != "go" || conv.Get(block, "env", "AWS_REGION") != "us-east-2" || conv.Get(block, "env", "AWS_PROFILE") != "profile" {
 			t.Error(block)
 		}
-		if (get(block, "autoApprove") != nil) != strings.HasPrefix(path, ".kiro") {
+		if (conv.Get(block, "autoApprove") != nil) != strings.HasPrefix(path, ".kiro") {
 			t.Fatal(path)
 		}
 	}

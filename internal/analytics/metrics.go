@@ -1,18 +1,21 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package analytics
 
 import (
 	"errors"
 	"fmt"
 	"math"
 	"strings"
+
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/opensearch"
 )
 
 func filterError(err error) error {
-	var e *responseError
-	if !errors.As(err, &e) || e.status != 400 {
+	var e *opensearch.ResponseError
+	if !errors.As(err, &e) || e.Status != 400 {
 		return err
 	}
 	raw := err.Error()
@@ -29,59 +32,59 @@ func filterError(err error) error {
 
 type percentiles map[string]float64
 
-func (p analysis) stats(query object, fields, group []string) (map[string]percentiles, error) {
-	aggs := object{}
+func (p analysis) stats(query conv.Object, fields, group []string) (map[string]percentiles, error) {
+	aggs := conv.Object{}
 	for _, field := range fields {
-		aggs[strings.ReplaceAll(field, ".", "_DOT_")] = object{"percentiles": object{"field": field, "percents": []int{50, 90}}}
+		aggs[strings.ReplaceAll(field, ".", "_DOT_")] = conv.Object{"percentiles": conv.Object{"field": field, "percents": []int{50, 90}}}
 	}
 	if len(group) > 0 {
-		outer := object{"aggs": aggs}
+		outer := conv.Object{"aggs": aggs}
 		if len(group) == 1 {
-			outer["terms"] = object{"field": group[0], "size": 1000}
+			outer["terms"] = conv.Object{"field": group[0], "size": 1000}
 		} else {
-			var terms []object
+			var terms []conv.Object
 			for _, g := range group {
-				terms = append(terms, object{"field": g})
+				terms = append(terms, conv.Object{"field": g})
 			}
-			outer["multi_terms"] = object{"terms": terms, "size": 1000}
+			outer["multi_terms"] = conv.Object{"terms": terms, "size": 1000}
 		}
-		aggs = object{"groups": outer}
+		aggs = conv.Object{"groups": outer}
 	}
-	v, err := p.c.request("POST", segment(p.index)+"/_search", nil, object{"size": 0, "query": query, "aggs": aggs})
+	v, err := p.c.Request("POST", opensearch.Segment(p.index)+"/_search", nil, conv.Object{"size": 0, "query": query, "aggs": aggs})
 	if err != nil {
 		return nil, filterError(err)
 	}
-	total := get(v, "hits", "total")
-	if obj(total) != nil {
-		total = get(total, "value")
+	total := conv.Get(v, "hits", "total")
+	if conv.Map(total) != nil {
+		total = conv.Get(total, "value")
 	}
 	out := map[string]percentiles{}
-	if integer(total) == 0 {
+	if conv.Int(total) == 0 {
 		return out, nil
 	}
-	buckets := []any{get(v, "aggregations")}
+	buckets := []any{conv.Get(v, "aggregations")}
 	if len(group) > 0 {
-		buckets = list(get(v, "aggregations", "groups", "buckets"))
+		buckets = conv.List(conv.Get(v, "aggregations", "groups", "buckets"))
 	}
 	for _, b := range buckets {
 		prefix := ""
 		if len(group) > 0 {
-			prefix = str(get(b, "key"))
+			prefix = conv.String(conv.Get(b, "key"))
 			if len(group) > 1 {
-				if s := str(get(b, "key_as_string")); s != "" {
+				if s := conv.String(conv.Get(b, "key_as_string")); s != "" {
 					prefix = s
-				} else if keys := names(get(b, "key")); len(keys) > 0 {
+				} else if keys := conv.Names(conv.Get(b, "key")); len(keys) > 0 {
 					prefix = strings.Join(keys, "|")
 				}
 			}
 			prefix += "_"
 		}
 		for _, f := range fields {
-			values := obj(get(b, strings.ReplaceAll(f, ".", "_DOT_"), "values"))
+			values := conv.Map(conv.Get(b, strings.ReplaceAll(f, ".", "_DOT_"), "values"))
 			if values["50.0"] == nil && values["90.0"] == nil {
 				continue
 			}
-			out[prefix+f] = percentiles{"p50": number(values["50.0"]), "p90": number(values["90.0"])}
+			out[prefix+f] = percentiles{"p50": conv.Number(values["50.0"]), "p90": conv.Number(values["90.0"])}
 		}
 	}
 	return out, nil
@@ -100,7 +103,7 @@ func logRatio(x, y float64) float64 {
 	return math.Abs(math.Log(x / y))
 }
 
-func (p analysis) metrics() (object, error) {
+func (p analysis) metrics() (conv.Object, error) {
 	if !p.hasBase() {
 		return nil, errors.New("Missing required parameters: baselineTimeRangeStart, baselineTimeRangeEnd")
 	}
@@ -109,7 +112,7 @@ func (p analysis) metrics() (object, error) {
 		return nil, err
 	}
 	var fields []string
-	for _, k := range keys(types) {
+	for _, k := range conv.Keys(types) {
 		if numeric(types[k]) {
 			fields = append(fields, k)
 		}
@@ -118,25 +121,25 @@ func (p analysis) metrics() (object, error) {
 		return nil, errors.New("No numeric fields found in index. Percentile analysis requires numeric fields.")
 	}
 	var oversized []string
-	var queries []object
+	var queries []conv.Object
 	for _, w := range []window{p.sel, p.base} {
 		q, err := p.query(w)
 		if err != nil {
 			return nil, err
 		}
 		queries = append(queries, q)
-		v, err := p.c.request("POST", segment(p.index)+"/_count", nil, object{"query": q})
+		v, err := p.c.Request("POST", opensearch.Segment(p.index)+"/_count", nil, conv.Object{"query": q})
 		if err != nil {
 			return nil, filterError(err)
 		}
-		if n := integer(get(v, "count")); n > 100000 {
+		if n := conv.Int(conv.Get(v, "count")); n > 100000 {
 			oversized = append(oversized, fmt.Sprintf("the %s range (%s to %s) matches %d docs", w.label, w.start, w.end, n))
 		}
 	}
 	if len(oversized) > 0 {
 		return nil, fmt.Errorf("Too many documents to analyze: %s, over the limit of 100000 per range. Narrow only the range(s) named above and retry, keeping the two ranges similar in duration for a fair percentile comparison.", strings.Join(oversized, " and "))
 	}
-	group := names(p.args["groupBy"])
+	group := conv.Names(p.args["groupBy"])
 	sel, err := p.stats(queries[0], fields, group)
 	if err != nil {
 		return nil, err
@@ -151,7 +154,7 @@ func (p analysis) metrics() (object, error) {
 	if len(base) == 0 {
 		return nil, p.noData(p.base, types)
 	}
-	rows := []object{}
+	rows := []conv.Object{}
 	for field, a := range sel {
 		b := base[field]
 		if b == nil {
@@ -166,11 +169,11 @@ func (p analysis) metrics() (object, error) {
 				count++
 			}
 		}
-		rows = append(rows, object{"field": field, "changeScore": score / float64(max(count, 1)), "selectionPercentiles": a, "baselinePercentiles": b, "logRatios": ratios})
+		rows = append(rows, conv.Object{"field": field, "changeScore": score / float64(max(count, 1)), "selectionPercentiles": a, "baselinePercentiles": b, "logRatios": ratios})
 	}
-	n := integer(p.args["topN"])
+	n := conv.Int(p.args["topN"])
 	if n <= 0 {
 		n = 10
 	}
-	return object{"percentileAnalysis": top(rows, n, func(r object) float64 { return number(r["changeScore"]) })}, nil
+	return conv.Object{"percentileAnalysis": top(rows, n, func(r conv.Object) float64 { return conv.Number(r["changeScore"]) })}, nil
 }

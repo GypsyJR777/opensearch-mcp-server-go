@@ -1,17 +1,20 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package relevance
 
 import (
 	"cmp"
 	"errors"
 	"fmt"
 	"strings"
+
+	"opensearch-mcp-server-go/internal/conv"
+	"opensearch-mcp-server-go/internal/opensearch"
 )
 
 func arrayArg(v any, message string) ([]any, error) {
-	parsed, err := parseJSON(v)
+	parsed, err := conv.ParseJSON(v)
 	if err != nil {
 		return nil, err
 	}
@@ -22,34 +25,34 @@ func arrayArg(v any, message string) ([]any, error) {
 	return items, nil
 }
 
-func relevance(c *client, key string, a object) (string, error) {
+func Execute(c *opensearch.Client, key string, a conv.Object) (string, error) {
 	var entity, id, label string
 	switch {
 	case strings.Contains(key, "QuerySet"):
-		entity, id, label = "query_sets", str(a["query_set_id"]), "Query set"
+		entity, id, label = "query_sets", conv.String(a["query_set_id"]), "Query set"
 	case strings.Contains(key, "Experiment"):
-		entity, id, label = "experiments", str(a["experiment_id"]), "Experiment"
+		entity, id, label = "experiments", conv.String(a["experiment_id"]), "Experiment"
 	case strings.Contains(key, "SearchConfiguration"):
-		entity, id, label = "search_configurations", str(a["search_configuration_id"]), "Search configuration"
+		entity, id, label = "search_configurations", conv.String(a["search_configuration_id"]), "Search configuration"
 	default:
-		entity, id, label = "judgments", str(a["judgment_id"]), "Judgment"
+		entity, id, label = "judgments", conv.String(a["judgment_id"]), "Judgment"
 	}
 	path := "/_plugins/_search_relevance/" + entity
 	method, msg := "PUT", label+" created"
-	name := str(a["name"])
+	name := conv.String(a["name"])
 	var body any
 	var err error
 	switch {
 	case strings.HasPrefix(key, "Get"):
 		method = "GET"
-		path += segment(id)
+		path += opensearch.Segment(id)
 		msg = label + " " + id
 		if entity == "judgments" {
 			msg = "Judgment list: " + id
 		}
 	case strings.HasPrefix(key, "Delete"):
 		method = "DELETE"
-		path += segment(id)
+		path += opensearch.Segment(id)
 		msg = label + " " + id + " deleted"
 		if entity == "judgments" {
 			msg = "Judgment list " + id + " deleted"
@@ -58,29 +61,29 @@ func relevance(c *client, key string, a object) (string, error) {
 		method = "POST"
 		path += "/_search"
 		msg = label + " search results"
-		body = object{"query": object{"match_all": object{}}}
+		body = conv.Object{"query": conv.Object{"match_all": conv.Object{}}}
 		if a["query_body"] != nil {
-			body, err = parseJSON(a["query_body"])
+			body, err = conv.ParseJSON(a["query_body"])
 		}
 	case key == "CreateSearchConfigurationTool":
-		_, err = parseJSON(a["query"])
-		body = pick(a, "name", "index", "query")
+		_, err = conv.ParseJSON(a["query"])
+		body = conv.Pick(a, "name", "index", "query")
 	case key == "CreateQuerySetTool":
 		queries, e := arrayArg(a["queries"], `queries must be a JSON array of strings or objects with queryText, e.g. ["q1", "q2"]`)
 		if e != nil {
 			return "", e
 		}
 		for i, q := range queries {
-			if _, ok := obj(q)["queryText"]; !ok {
-				queries[i] = object{"queryText": plain(q)}
+			if _, ok := conv.Map(q)["queryText"]; !ok {
+				queries[i] = conv.Object{"queryText": conv.Plain(q)}
 			}
 		}
-		body = object{"name": name, "sampling": "manual", "description": cmp.Or(str(a["description"]), "Query set: "+name), "querySetQueries": queries}
+		body = conv.Object{"name": name, "sampling": "manual", "description": cmp.Or(conv.String(a["description"]), "Query set: "+name), "querySetQueries": queries}
 	case key == "SampleQuerySetTool":
 		method = "POST"
 		msg = "Query set sampled"
 		desc := fmt.Sprintf("Query set: %s (%s, size=%v)", name, a["sampling"], a["query_set_size"])
-		body = object{"name": name, "description": cmp.Or(str(a["description"]), desc), "sampling": a["sampling"], "querySetSize": a["query_set_size"]}
+		body = conv.Object{"name": name, "description": cmp.Or(conv.String(a["description"]), desc), "sampling": a["sampling"], "querySetSize": a["query_set_size"]}
 	case key == "CreateExperimentTool":
 		body, err = experiment(a)
 	case key == "CreateJudgmentListTool":
@@ -88,18 +91,18 @@ func relevance(c *client, key string, a object) (string, error) {
 		if e != nil {
 			return "", e
 		}
-		b := object{"name": name, "type": "IMPORT_JUDGMENT", "judgmentRatings": ratings}
-		if str(a["description"]) != "" {
+		b := conv.Object{"name": name, "type": "IMPORT_JUDGMENT", "judgmentRatings": ratings}
+		if conv.String(a["description"]) != "" {
 			b["description"] = a["description"]
 		}
 		body = b
 	case key == "CreateUBIJudgmentListTool":
 		msg = "UBI judgment created"
-		b := object{"name": name, "type": "UBI_JUDGMENT", "clickModel": a["click_model"], "maxRank": a["max_rank"]}
-		if str(a["start_date"]) != "" {
+		b := conv.Object{"name": name, "type": "UBI_JUDGMENT", "clickModel": a["click_model"], "maxRank": a["max_rank"]}
+		if conv.String(a["start_date"]) != "" {
 			b["startDate"] = a["start_date"]
 		}
-		if str(a["end_date"]) != "" {
+		if conv.String(a["end_date"]) != "" {
 			b["endDate"] = a["end_date"]
 		}
 		body = b
@@ -109,22 +112,22 @@ func relevance(c *client, key string, a object) (string, error) {
 		if e != nil {
 			return "", e
 		}
-		body = object{"name": name, "type": "LLM_JUDGMENT", "querySetId": a["query_set_id"], "searchConfigurationList": []any{a["search_configuration_id"]}, "modelId": a["model_id"], "size": a["size"], "contextFields": fields}
+		body = conv.Object{"name": name, "type": "LLM_JUDGMENT", "querySetId": a["query_set_id"], "searchConfigurationList": []any{a["search_configuration_id"]}, "modelId": a["model_id"], "size": a["size"], "contextFields": fields}
 	}
 	if err != nil {
 		return "", err
 	}
-	result, err := c.request(method, path, nil, body)
-	return msg + ":\n" + jsonText(result), err
+	result, err := c.Request(method, path, nil, body)
+	return msg + ":\n" + conv.JSON(result), err
 }
 
-func experiment(a object) (object, error) {
+func experiment(a conv.Object) (conv.Object, error) {
 	ids, err := arrayArg(a["search_configuration_ids"], "search_configuration_ids must be a JSON array of configuration ID strings")
 	if err != nil {
 		return nil, err
 	}
-	kind := str(a["experiment_type"])
-	b := object{"querySetId": a["query_set_id"], "searchConfigurationList": ids, "size": a["size"], "type": kind}
+	kind := conv.String(a["experiment_type"])
+	b := conv.Object{"querySetId": a["query_set_id"], "searchConfigurationList": ids, "size": a["size"], "type": kind}
 	switch kind {
 	case "PAIRWISE_COMPARISON":
 		if len(ids) != 2 {
@@ -134,7 +137,7 @@ func experiment(a object) (object, error) {
 		if len(ids) != 1 {
 			return nil, fmt.Errorf("%s requires exactly 1 search configuration ID", kind)
 		}
-		if str(a["judgment_list_ids"]) == "" {
+		if conv.String(a["judgment_list_ids"]) == "" {
 			return nil, fmt.Errorf(`%s requires judgment_list_ids. Provide one or more judgment list IDs as a JSON array, e.g. ["judgment-id-1"] or ["judgment-id-1", "judgment-id-2"]`, kind)
 		}
 		judgments, err := arrayArg(a["judgment_list_ids"], "judgment_list_ids must be a non-empty JSON array of judgment list ID strings")

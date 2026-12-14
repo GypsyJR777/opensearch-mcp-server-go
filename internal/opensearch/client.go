@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package opensearch
 
 import (
 	"bytes"
@@ -19,11 +19,13 @@ import (
 	"syscall"
 	"time"
 
+	"opensearch-mcp-server-go/internal/conv"
+
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/aws/signer/v4"
 )
 
-type client struct {
+type Client struct {
 	role                                          bool
 	ctx                                           context.Context
 	http                                          *http.Client
@@ -32,28 +34,28 @@ type client struct {
 	limit                                         int
 }
 
-type responseError struct {
-	status int
-	detail any
+type ResponseError struct {
+	Status int
+	Detail any
 	raw    string
 }
 
-func (e *responseError) Error() string {
-	kind := map[int]string{400: "RequestError", 401: "AuthenticationException", 403: "AuthorizationException", 404: "NotFoundError", 409: "ConflictError"}[e.status]
+func (e *ResponseError) Error() string {
+	kind := map[int]string{400: "RequestError", 401: "AuthenticationException", 403: "AuthorizationException", 404: "NotFoundError", 409: "ConflictError"}[e.Status]
 	if kind == "" {
 		kind = "TransportError"
 	}
-	return fmt.Sprintf("%s(%d, %s)", kind, e.status, repr(e.raw))
+	return fmt.Sprintf("%s(%d, %s)", kind, e.Status, conv.Repr(e.raw))
 }
 
-func (c *client) close() { c.http.CloseIdleConnections() }
-func (c *client) version() string {
-	v, _ := c.request("GET", "/", nil, nil)
-	return str(get(v, "version", "number"))
+func (c *Client) Close() { c.http.CloseIdleConnections() }
+func (c *Client) Version() string {
+	v, _ := c.Request("GET", "/", nil, nil)
+	return conv.String(conv.Get(v, "version", "number"))
 }
 
-func (c *client) request(method, path string, q object, body any) (any, error) {
-	return c.send(method, path, q, body, nil, nil)
+func (c *Client) Request(method, path string, q conv.Object, body any) (any, error) {
+	return c.Send(method, path, q, body, nil, nil)
 }
 
 // Distinguish failures of the HTTP exchange from OpenSearch responses and
@@ -88,7 +90,7 @@ func (e *exchangeError) Error() string {
 	return e.cause.Error()
 }
 
-func (c *client) send(method, path string, q object, body any, headers object, raw *json.RawMessage) (any, error) {
+func (c *Client) Send(method, path string, q conv.Object, body any, headers conv.Object, raw *json.RawMessage) (any, error) {
 	// Each OpenSearch transport attempt first uses the streaming connection.
 	// Its fallback is disabled for guarded destinations and OAuth.
 	once := func() (any, error) {
@@ -115,15 +117,15 @@ func (c *client) send(method, path string, q object, body any, headers object, r
 		if err == nil || attempt >= 3 || c.ctx.Err() != nil {
 			return result, err
 		}
-		var status *responseError
-		transient := errors.As(err, &status) && (status.status == 502 || status.status == 503 || status.status == 504)
+		var status *ResponseError
+		transient := errors.As(err, &status) && (status.Status == 502 || status.Status == 503 || status.Status == 504)
 		if !transient && !(errors.As(err, &failure) && !failure.timeout()) {
 			return nil, err
 		}
 	}
 }
 
-func (c *client) attempt(method, path string, q object, body any, headers object, raw *json.RawMessage) (result any, err error) {
+func (c *Client) attempt(method, path string, q conv.Object, body any, headers conv.Object, raw *json.RawMessage) (result any, err error) {
 	start := time.Now()
 	status, size := 0, 0
 	defer func() {
@@ -138,7 +140,7 @@ func (c *client) attempt(method, path string, q object, body any, headers object
 	params := url.Values{}
 	for k, v := range q {
 		if v != nil {
-			params.Set(k, str(v))
+			params.Set(k, conv.String(v))
 		}
 	}
 	if len(params) > 0 {
@@ -150,7 +152,7 @@ func (c *client) attempt(method, path string, q object, body any, headers object
 	}
 	data := ""
 	if body != nil && method != "HEAD" {
-		data = display(body)
+		data = conv.Display(body)
 	}
 	req, err := http.NewRequestWithContext(c.ctx, method, target, strings.NewReader(data))
 	if err != nil {
@@ -159,7 +161,7 @@ func (c *client) attempt(method, path string, q object, body any, headers object
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("User-Agent", "opensearch-mcp-server-go/0.12.0")
 	for k, v := range headers {
-		req.Header.Set(k, str(v))
+		req.Header.Set(k, conv.String(v))
 	}
 	switch {
 	case c.user != "":
@@ -214,7 +216,7 @@ func (c *client) attempt(method, path string, q object, body any, headers object
 		}
 	}
 	if status/100 != 2 {
-		return nil, &responseError{status: status, detail: result, raw: string(buf)}
+		return nil, &ResponseError{Status: status, Detail: result, raw: string(buf)}
 	}
 	if raw != nil {
 		*raw = buf
@@ -223,3 +225,17 @@ func (c *client) attempt(method, path string, q object, body any, headers object
 }
 
 func elapsed(start time.Time) float64 { return float64(time.Since(start).Microseconds()/10) / 100 }
+
+func pathPart(v string) string {
+	return strings.NewReplacer("%2A", "*", "%2C", ",").Replace(url.PathEscape(v))
+}
+
+func Segment(v string) string {
+	if v == "" {
+		return ""
+	}
+	return "/" + pathPart(v)
+}
+
+func (c *Client) Endpoint() string   { return c.base }
+func (c *Client) IsServerless() bool { return c.service == "aoss" }

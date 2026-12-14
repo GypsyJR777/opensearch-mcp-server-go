@@ -1,7 +1,7 @@
 // Copyright OpenSearch Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package main
+package conv
 
 import (
 	"bytes"
@@ -16,23 +16,23 @@ import (
 	"unicode/utf8"
 )
 
-type object = map[string]any
+type Object = map[string]any
 
-func obj(v any) object { m, _ := v.(object); return m }
-func list(v any) []any { a, _ := v.([]any); return a }
-func str(v any) string {
+func Map(v any) Object { m, _ := v.(Object); return m }
+func List(v any) []any { a, _ := v.([]any); return a }
+func String(v any) string {
 	if v == nil {
 		return ""
 	}
 	return fmt.Sprint(v)
 }
 
-func number(v any) float64 { x, _ := strconv.ParseFloat(str(v), 64); return x }
-func integer(v any) int    { return int(number(v)) }
-func flagValue(v any) bool { return strings.EqualFold(str(v), "true") || str(v) == "1" }
-func env(k string) string  { return strings.TrimSpace(os.Getenv(k)) }
-func on(k string) bool     { return strings.EqualFold(env(k), "true") }
-func split(s string) []string {
+func Number(v any) float64     { x, _ := strconv.ParseFloat(String(v), 64); return x }
+func Int(v any) int            { return int(Number(v)) }
+func Bool(v any) bool          { return strings.EqualFold(String(v), "true") || String(v) == "1" }
+func Env(k string) string      { return strings.TrimSpace(os.Getenv(k)) }
+func EnvEnabled(k string) bool { return strings.EqualFold(Env(k), "true") }
+func Split(s string) []string {
 	out := []string{}
 	for _, p := range strings.Split(s, ",") {
 		if p = strings.TrimSpace(p); p != "" {
@@ -42,26 +42,26 @@ func split(s string) []string {
 	return out
 }
 
-func names(v any) []string {
+func Names(v any) []string {
 	if s, ok := v.([]string); ok {
 		return s
 	}
 	var out []string
-	for _, x := range list(v) {
-		out = append(out, str(x))
+	for _, x := range List(v) {
+		out = append(out, String(x))
 	}
 	return out
 }
 
-func keys(m object) []string { return slices.Sorted(maps.Keys(m)) }
-func get(v any, path ...string) any {
+func Keys(m Object) []string { return slices.Sorted(maps.Keys(m)) }
+func Get(v any, path ...string) any {
 	for _, k := range path {
-		v = obj(v)[k]
+		v = Map(v)[k]
 	}
 	return v
 }
 
-func jsonText(v any) string {
+func JSON(v any) string {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
@@ -71,14 +71,14 @@ func jsonText(v any) string {
 	return strings.TrimSuffix(b.String(), "\n")
 }
 
-func display(v any) string {
+func Display(v any) string {
 	if s, ok := v.(string); ok {
 		return s
 	}
-	return jsonText(v)
+	return JSON(v)
 }
 
-func parseJSON(v any) (any, error) {
+func ParseJSON(v any) (any, error) {
 	s, ok := v.(string)
 	if !ok {
 		return v, nil
@@ -93,7 +93,7 @@ func parseJSON(v any) (any, error) {
 	return result, err
 }
 
-func repr(v any) string {
+func Repr(v any) string {
 	switch x := v.(type) {
 	case nil:
 		return "None"
@@ -108,27 +108,27 @@ func repr(v any) string {
 			return "True"
 		}
 		return "False"
-	case object:
-		return reprObject(x, keys(x))
+	case Object:
+		return ReprObject(x, Keys(x))
 	case []any:
 		var items []string
 		for _, item := range x {
-			items = append(items, repr(item))
+			items = append(items, Repr(item))
 		}
 		return "[" + strings.Join(items, ", ") + "]"
 	}
-	return str(v)
+	return String(v)
 }
 
-func plain(v any) string {
+func Plain(v any) string {
 	if s, ok := v.(string); ok {
 		return s
 	}
-	return repr(v)
+	return Repr(v)
 }
 
-func pick(a object, fields ...string) object {
-	out := object{}
+func Pick(a Object, fields ...string) Object {
+	out := Object{}
 	for _, k := range fields {
 		if a[k] != nil {
 			out[k] = a[k]
@@ -137,9 +137,9 @@ func pick(a object, fields ...string) object {
 	return out
 }
 
-func asJSON(v any, out any) error { return json.Unmarshal([]byte(jsonText(v)), out) }
+func Convert(v any, out any) error { return json.Unmarshal([]byte(JSON(v)), out) }
 
-func floatString(n float64) string {
+func FloatString(n float64) string {
 	if n >= 1e16 || n <= -1e16 || (n != 0 && n > -1e-4 && n < 1e-4) {
 		return strconv.FormatFloat(n, 'e', -1, 64)
 	}
@@ -150,10 +150,10 @@ func floatString(n float64) string {
 	return s
 }
 
-func spacedJSON(v any) string { return formatJSON([]byte(jsonText(v)), true) }
+func SpacedJSON(v any) string { return FormatJSON([]byte(JSON(v)), true) }
 
 // Match json.dumps separators and ensure_ascii without reordering object keys.
-func formatJSON(raw []byte, spaced bool) string {
+func FormatJSON(raw []byte, spaced bool) string {
 	var compact bytes.Buffer
 	if json.Compact(&compact, raw) != nil {
 		return string(raw)
@@ -245,15 +245,15 @@ func jsonError(s string) error {
 
 // OpenSearch date ranges reject epoch values in exponential notation.
 // Convert only floating-point tokens, preserving exact integer values and strings.
-func normalizeQueryNumbers(v any) any {
+func NormalizeQueryNumbers(v any) any {
 	switch x := v.(type) {
-	case object:
+	case Object:
 		for k, item := range x {
-			x[k] = normalizeQueryNumbers(item)
+			x[k] = NormalizeQueryNumbers(item)
 		}
 	case []any:
 		for i, item := range x {
-			x[i] = normalizeQueryNumbers(item)
+			x[i] = NormalizeQueryNumbers(item)
 		}
 	case json.Number:
 		if strings.ContainsAny(string(x), ".eE") {
@@ -267,13 +267,13 @@ func normalizeQueryNumbers(v any) any {
 	return v
 }
 
-func pythonType(v any) string {
+func PythonType(v any) string {
 	switch x := v.(type) {
 	case string:
 		return "str"
 	case bool:
 		return "bool"
-	case object:
+	case Object:
 		return "dict"
 	case []any:
 		return "list"
@@ -286,12 +286,12 @@ func pythonType(v any) string {
 	return "NoneType"
 }
 
-func objectOrder(dec *json.Decoder) []string {
+func ObjectOrder(dec *json.Decoder) []string {
 	var order []string
 	if first, _ := dec.Token(); first == json.Delim('{') {
 		for dec.More() {
 			key, _ := dec.Token()
-			order = append(order, str(key))
+			order = append(order, String(key))
 			var value json.RawMessage
 			if dec.Decode(&value) != nil {
 				break
@@ -301,10 +301,20 @@ func objectOrder(dec *json.Decoder) []string {
 	return order
 }
 
-func reprObject(m object, order []string) string {
+func ReprObject(m Object, order []string) string {
 	fields := make([]string, 0, len(order))
 	for _, k := range order {
-		fields = append(fields, repr(k)+": "+repr(m[k]))
+		fields = append(fields, Repr(k)+": "+Repr(m[k]))
 	}
 	return "{" + strings.Join(fields, ", ") + "}"
+}
+
+func Without(a Object, exclude ...string) Object {
+	out := Object{}
+	for k, v := range a {
+		if !slices.Contains(exclude, k) && v != nil {
+			out[k] = v
+		}
+	}
+	return out
 }
