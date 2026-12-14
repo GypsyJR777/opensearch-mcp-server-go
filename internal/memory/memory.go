@@ -147,7 +147,8 @@ func Execute(ctx context.Context, c *opensearch.Client, profile, key string, a c
 			scope[k] = v
 		}
 	}
-	tags := conv.Split(conv.String(a["tags"]))
+	rawTags := conv.String(a["tags"])
+	tags := conv.Split(rawTags)
 	exists, err := c.Request("HEAD", path, nil, nil)
 	if key == "SaveMemoryTool" {
 		if exists != true {
@@ -159,7 +160,7 @@ func Execute(ctx context.Context, c *opensearch.Client, profile, key string, a c
 		scope["memory_text"] = a["memory"]
 		scope["created_at"] = now
 		scope["updated_at"] = now
-		if len(tags) > 0 {
+		if rawTags != "" {
 			scope["tags"] = tags
 		}
 		v, err := c.Request("POST", path+"/_doc", nil, scope)
@@ -178,7 +179,19 @@ func Execute(ctx context.Context, c *opensearch.Client, profile, key string, a c
 	var results []conv.Object
 	for _, hit := range conv.List(conv.Get(v, "hits", "hits")) {
 		src := conv.Map(conv.Get(hit, "_source"))
-		row := conv.Pick(src, "user_id", "agent_id", "session_id", "tags")
+		row := conv.Object{}
+		for _, k := range []string{"user_id", "agent_id", "session_id", "tags"} {
+			switch value := src[k].(type) {
+			case string:
+				if value != "" {
+					row[k] = value
+				}
+			case []any:
+				if len(value) != 0 {
+					row[k] = value
+				}
+			}
+		}
 		row["id"] = conv.Get(hit, "_id")
 		row["score"] = conv.Get(hit, "_score")
 		row["memory"] = conv.String(src["memory_text"])

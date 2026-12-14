@@ -10,6 +10,7 @@ Read the implementation and tests for a similar tool before making changes. Keep
 - [internal/server/tools.go](internal/server/tools.go) dispatches calls, formats MCP results and records failures.
 - [internal/opensearch](internal/opensearch) resolves the cluster and credentials for each call and sends HTTP requests.
 - [internal/analytics](internal/analytics), [internal/memory](internal/memory) and [internal/relevance](internal/relevance) implement their respective tool groups.
+- [integration_tests](integration_tests) exercises the built binary against a development cluster. See [Integration tests](DEVELOPER_GUIDE.md#integration-tests) for the build tag and credentials.
 
 ## Contracts
 

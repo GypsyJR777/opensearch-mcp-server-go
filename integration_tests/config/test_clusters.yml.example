@@ -1,0 +1,20 @@
+# Reference for integration_tests. Export variables in the shell.
+# The Go tests create private YAML and AWS profile files in temporary directories.
+#
+# IT_OPENSEARCH_URL       Development cluster URL, e.g. https://127.0.0.1:9200
+# OPENSEARCH_SSL_VERIFY   Defaults to true
+#
+# Basic authentication
+# IT_BASIC_AUTH_USERNAME
+# IT_BASIC_AUTH_PASSWORD
+#
+# AWS authentication
+# IT_AWS_REGION            Defaults to us-west-2
+# IT_AWS_ACCESS_KEY_ID
+# IT_AWS_SECRET_ACCESS_KEY
+# IT_AWS_SESSION_TOKEN     Required for temporary credentials
+# IT_IAM_ROLE_ARN          Required for role assumption tests
+#
+# Optional index names. Both must be unused and different.
+# IT_TEST_INDEX
+# IT_METRIC_TEST_INDEX

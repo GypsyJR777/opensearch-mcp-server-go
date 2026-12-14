@@ -7,6 +7,7 @@
 - [Managing dependencies](#managing-dependencies)
 - [Adding custom tools](#adding-custom-tools)
 - [Testing](#testing)
+- [Integration tests](#integration-tests)
 
 ## Development setup
 
@@ -36,7 +37,7 @@ Run the remaining commands from the module root. The executable includes the sta
 | [installer](internal/installer) | `install-hooks` and `memory install` |
 | [conv](internal/conv) | JSON values, numeric conversion, formatting and environment parsing |
 
-The server loads the registry and applies configuration before exposing tools to MCP clients. [openapi.go](internal/server/openapi.go) downloads the OpenSearch specifications for four generated tools. If GitHub is unreachable, check stderr for warnings about missing tools. Tests use a [local specification](internal/server/testdata/openapi.yml).
+The server loads the registry and applies configuration before exposing tools to MCP clients. [openapi.go](internal/server/openapi.go) downloads the OpenSearch specifications for four generated tools. If GitHub is unreachable, check stderr for warnings about missing tools. Unit tests use a [local specification](internal/server/testdata/openapi.yml).
 
 ## Running the server
 
@@ -122,7 +123,7 @@ go test -race -coverpkg=./... -coverprofile=coverage.out ./...
 go tool cover -func=coverage.out
 ```
 
-The tests use temporary directories, local HTTP servers and fixtures. They need permission to open loopback ports. No running cluster or AWS account is required for the Go test suite.
+The default test suite uses temporary directories, local HTTP servers and fixtures. It needs permission to open loopback ports. No running cluster or AWS account is required.
 
 Run targeted checks while developing.
 
@@ -132,6 +133,34 @@ go test ./internal/opensearch -run 'TestConnectionIsolation|TestTransportFallbac
 go test ./internal/analytics
 ```
 
-For an end-to-end check, build the binary, start it from another directory and use an MCP client to initialize a session, list tools and issue a read-only request against a development cluster. In multi mode, check `ListClustersTool` and repeat the request for each configured cluster. Keep credentials and local config files outside the repository.
+## Integration tests
+
+The [integration suite](integration_tests) builds the Go binary and starts it on temporary loopback ports. It uses the Go MCP client over Streamable HTTP and SSE. The server needs access to `raw.githubusercontent.com` at startup to register ClusterHealthTool, CountTool, ExplainTool and MsearchTool.
+
+Use a disposable development cluster with the SQL plugin for PPL queries. The account needs cluster read access and permission to create, populate, search and delete test indices. For a cluster with basic authentication, run the following in Bash.
+
+```bash
+export IT_OPENSEARCH_URL=https://127.0.0.1:9200
+export IT_BASIC_AUTH_USERNAME=admin
+read -rs -p 'OpenSearch password ' IT_BASIC_AUTH_PASSWORD
+export IT_BASIC_AUTH_PASSWORD
+go test -tags=integration -count=1 -timeout=12m -v ./integration_tests
+```
+
+For a local container with a self-signed demo certificate, set `OPENSEARCH_SSL_VERIFY=false` for the test command. Keep verification enabled for remote clusters. For a cluster without authentication, set only the URL. Authentication and header-based load tests require credentials.
+
+The suite creates two randomly named indices with [search and metric documents](integration_tests/testdata). It removes them during cleanup. To specify names, set `IT_TEST_INDEX` and `IT_METRIC_TEST_INDEX` to two unused names. Creation fails if either index already exists. The multi-mode tests generate [two cluster aliases](integration_tests/config/multi_mode.yml.example) for the same endpoint.
+
+AWS tests use `IT_AWS_ACCESS_KEY_ID`, `IT_AWS_SECRET_ACCESS_KEY`, `IT_AWS_REGION` and, for temporary credentials, `IT_AWS_SESSION_TOKEN`. Set `IT_IAM_ROLE_ARN` to test role assumption. The suite uses temporary profile files and prefers AWS credentials for seeding when both methods are configured. See the [variable reference](integration_tests/config/test_clusters.yml.example). Keep credentials outside the repository.
+
+Without `IT_OPENSEARCH_URL`, only connection guards, invalid destinations and tool filters run. Use `-v` to see skipped groups. Run individual groups with `-run`.
+
+```bash
+go test -tags=integration -count=1 -run 'TestIntegration/errors' ./integration_tests
+go test -tags=integration -count=1 -run 'TestIntegration/cluster/tools/search_index' ./integration_tests
+go test -tags=integration -count=1 -v -run 'TestIntegration/cluster/concurrency' ./integration_tests
+```
+
+The concurrency tests compare five parallel calls with five sequential calls. The median time ratio across three rounds must stay below 90%. The multi-client measurement includes opening and closing each session. Run these tests on an idle machine to reduce timing variation.
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the contribution process.
